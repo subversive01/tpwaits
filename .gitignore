@@ -1,0 +1,27 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+# memory captures, disk images and run records stay on the Studio, never here
+*.raw
+*.vmem
+*.dmp
+*.lime
+*.qcow2
+*.iso
+*.img
+
+# build and run leftovers
+tpwaits-out/
+*.egg-info/
+build/
+dist/
+
+# Microsoft symbol files fetched for building and testing the own reader (his yes, 2026-11-30). Never committed.
+symbols/
+
+# worktrees that workflows make for their builders; each is its own checkout
+.claude/worktrees/
+
+# this checkout's own clone of the code-only GitHub repository (release/to_github.py)
+.export/

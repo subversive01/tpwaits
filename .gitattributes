@@ -1,0 +1,3 @@
+# The shipped baselines and their list are checked byte for byte against SHA-256 hashes: never change their line ends.
+baselines/*.jsonl -text
+baselines/SHA256SUMS -text

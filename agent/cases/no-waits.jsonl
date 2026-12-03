@@ -1,0 +1,15 @@
+{"address_mask": "0xffffffffffff", "build": {"nt_build_lab": "20348.1.amd64fre", "pdb_age": 1, "pdb_guid": "guid-1"}, "capture_taken": "paused", "format": 4, "kind": "meta", "ntdll": {"state": "not_read", "why": "made-up world"}, "offsets": {"dispatcher_header": {"SignalState": 4, "WaitListHead": 8, "size": 24, "source": "test"}, "kwait_block": {"BlockState": 17, "NotificationQueue": 24, "Object": 32, "WaitKey": 18, "WaitListEntry": 0, "WaitType": 16, "size": 48, "source": "test"}, "mini_packet": null}, "user_window": 768}
+{"eprocess": "0xffffa00000100200", "exited": false, "kind": "proc", "name": "nowait0.exe", "pid": 300, "wow64": false}
+{"access": "0x1f0003", "h": "0x58", "kind": "handle", "obj": "0xa00000100400", "pid": 300, "type": "IoCompletion"}
+{"code": true, "end": "0x7ff8000fffff", "file": "\\Windows\\System32\\kernel32.dll", "kind": "vad", "pid": 300, "private": false, "start": "0x7ff800000000"}
+{"code": true, "end": "0x1efffffffff", "file": null, "kind": "vad", "pid": 300, "private": true, "start": "0x1e000000000"}
+{"code": false, "end": "0x1ffffffffff", "file": null, "kind": "vad", "pid": 300, "private": true, "start": "0x1f000000000"}
+{"eprocess": "0xffffa00000100600", "exited": false, "kind": "proc", "name": "nowait1.exe", "pid": 304, "wow64": false}
+{"access": "0x1f0003", "h": "0x4c", "kind": "handle", "obj": "0xa00000100800", "pid": 304, "type": "IoCompletion"}
+{"code": true, "end": "0x7ff8000fffff", "file": "\\Windows\\System32\\kernel32.dll", "kind": "vad", "pid": 304, "private": false, "start": "0x7ff800000000"}
+{"code": true, "end": "0x1efffffffff", "file": null, "kind": "vad", "pid": 304, "private": true, "start": "0x1e000000000"}
+{"code": false, "end": "0x1ffffffffff", "file": null, "kind": "vad", "pid": 304, "private": true, "start": "0x1f000000000"}
+{"complete": true, "handles": 0, "kind": "inventory", "pages_unreadable": 0, "untyped": 0}
+{"kind": "object", "obj": "0xa00000100400", "signal_state": 0, "type": "IoCompletion", "wait_list": [], "wait_list_error": null}
+{"kind": "object", "obj": "0xa00000100800", "signal_state": 0, "type": "IoCompletion", "wait_list": [], "wait_list_error": null}
+{"kind": "end", "records": {"handle": 2, "inventory": 1, "meta": 1, "object": 2, "proc": 2, "vad": 6}}

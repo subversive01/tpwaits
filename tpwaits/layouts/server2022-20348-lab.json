@@ -1,0 +1,76 @@
+{
+  "name": "Windows Server 2022, build 20348 (the lab's evaluation image)",
+  "lab_tested": true,
+  "identity": {
+    "kernel": {
+      "pdb_guid": "D801A9AFC0FB7761380800F708633DEA",
+      "pdb_age": 1
+    },
+    "ntdll": {
+      "pdb_guid": "A2F0E94C44979616AA63B8D27E4E0545",
+      "pdb_age": 1
+    }
+  },
+  "packet": {
+    "block_off": 0,
+    "refs": [
+      [
+        48,
+        392
+      ],
+      [
+        56,
+        0
+      ]
+    ]
+  },
+  "tp_wait": {
+    "callback_off": 80,
+    "context_off": 88,
+    "handle_off": 360,
+    "waitpkt_off": 368
+  },
+  "registered_wait": {
+    "callback_off": 32,
+    "context_off": 40,
+    "handle_off": 56,
+    "source": "Lab order a7 (2026-11-27), an open run of the coverage test program on this image: ten waits made with RegisterWaitForSingleObject. In every one that was still registered, the record the wait's context points at held the program's own callback at +0x20, its context at +0x28 and a handle to the object waited on at +0x38. Learned with the answers open; not yet put to a blind run."
+  },
+  "tp_timer": {
+    "size": 368,
+    "kind_off": 8,
+    "kind_file": "ntdll.dll",
+    "kind_offset": 1204752,
+    "wait_kind_offset": 1204640,
+    "callback_off": 80,
+    "context_off": 88,
+    "blocks": [
+      248,
+      288
+    ],
+    "children_off": 16,
+    "due_off": 32,
+    "mark_off": 352,
+    "mark": 65537,
+    "wall_clock_mark": 196609,
+    "roots": [
+      [
+        -32,
+        288
+      ],
+      [
+        -24,
+        248
+      ]
+    ],
+    "source": "lab orders a7, a11 and a12 (2026-11-28), open runs of the coverage test program: the record of a thread-pool timer; its two link blocks; the queue's two root pointers, counted from the place the kernel's packet on the queue's timer points at; order a13: on fourteen real captures a timer with a wall-clock due time carries the mark 0x30001 (172 of 172), every other one 0x10001 (2,766 of 2,766)"
+  },
+  "queue_timer": {
+    "callback_off": 32,
+    "context_off": 40,
+    "helper_offset": 31216,
+    "helper_file": "ntdll.dll",
+    "source": "Lab orders a7 and a11 (run a7-22, answers open). For a timer made with CreateTimerQueueTimer, Windows makes a thread-pool timer whose callback is a helper inside ntdll.dll (at +0x79f0 in this build) and whose context is the timer-queue timer's own record; that record holds the program's callback at +0x20 and its context at +0x28. 6 of 6. Not yet put to a blind run."
+  },
+  "source": "The numbers the lab learned with an answer key on run A and froze as profile-r3.json, as recorded in AMENDMENT-1.md and paper/CLAIMS.md (row M7). Checked equal to the lab's profile-r3.json on 2026-11-25 (tpwaits layouts --check, lab step 12). The identity of ntdll.dll was read by this tool's own reader from the three lab captures that still exist (runs A, B and G2: the same identity in all three). The captures of the other seven runs are gone; their kernel identity is the same, and they came from the same lab image."
+}

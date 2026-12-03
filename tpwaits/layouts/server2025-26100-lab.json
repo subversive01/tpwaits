@@ -1,0 +1,76 @@
+{
+  "name": "Windows Server 2025, build 26100 (the lab's evaluation image)",
+  "lab_tested": true,
+  "identity": {
+    "kernel": {
+      "pdb_guid": "953A8DE880B0818C32DA2DEC1D79C2D9",
+      "pdb_age": 1
+    },
+    "ntdll": {
+      "pdb_guid": "219D0663E9DBAD581E64D9EC8618F542",
+      "pdb_age": 1
+    }
+  },
+  "packet": {
+    "block_off": 0,
+    "refs": [
+      [
+        48,
+        392
+      ],
+      [
+        56,
+        0
+      ]
+    ]
+  },
+  "tp_wait": {
+    "callback_off": 80,
+    "context_off": 88,
+    "handle_off": 360,
+    "waitpkt_off": 368
+  },
+  "registered_wait": {
+    "callback_off": 32,
+    "context_off": 40,
+    "handle_off": 56,
+    "source": "Lab order a7, run a7-25 (2026-11-28), an open run of the coverage test program on this image: in every wait made with RegisterWaitForSingleObject that was still registered, the record the wait's context points at held the program's own callback at +0x20, its context at +0x28 and a handle to the object waited on at +0x38, as on Server 2022. Before that run, order a8 had found 242 to 248 such records per capture on six captures of this image, each naming its wait's own target back. Learned with the answers open; not yet put to a blind run."
+  },
+  "tp_timer": {
+    "size": 368,
+    "kind_off": 8,
+    "kind_file": "ntdll.dll",
+    "kind_offset": 1515072,
+    "wait_kind_offset": 1515104,
+    "callback_off": 80,
+    "context_off": 88,
+    "blocks": [
+      248,
+      288
+    ],
+    "children_off": 16,
+    "due_off": 32,
+    "mark_off": 352,
+    "mark": 65537,
+    "wall_clock_mark": 196609,
+    "roots": [
+      [
+        -32,
+        288
+      ],
+      [
+        -24,
+        248
+      ]
+    ],
+    "source": "lab orders a7, a11 and a12 (2026-11-28), open runs of the coverage test program: the record of a thread-pool timer; its two link blocks; the queue's two root pointers, counted from the place the kernel's packet on the queue's timer points at; order a13: on fourteen real captures a timer with a wall-clock due time carries the mark 0x30001 (172 of 172), every other one 0x10001 (2,766 of 2,766)"
+  },
+  "queue_timer": {
+    "callback_off": 32,
+    "context_off": 40,
+    "helper_offset": 240272,
+    "helper_file": "ntdll.dll",
+    "source": "Lab orders a7 and a11 (run a7-25, answers open). For a timer made with CreateTimerQueueTimer, Windows makes a thread-pool timer whose callback is a helper inside ntdll.dll (at +0x3aa90 in this build) and whose context is the timer-queue timer's own record; that record holds the program's callback at +0x20 and its context at +0x28. 6 of 6. Not yet put to a blind run."
+  },
+  "source": "Lab order a1 (test V1, 2026-11-27). The tool, with no layout for this build, confirmed the Windows Server 2022 numbers against five captures of this image; four of them were blind runs that passed (233 of 233 armed waits, the callback region right on every one). The frozen research tool then learned the same numbers with an answer key on the open run a1-S (profile-2025.json, tpwaits layouts --check: SAME numbers). The two identities were read by this tool's own reader from all five captures (lab order a2): the same in all five. Build lab string 26100.ge_release.240331-1435."
+}
