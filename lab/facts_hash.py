@@ -2,12 +2,10 @@
 """lab/facts_hash.py -- one hash per facts file, leaving out only the reader's version text. Lab use only.
 
 WHY THIS EXISTS
-    The reader's logic moved out of the Volatility plugin into tpwaits/collect.py (slice S1 of
-    design/OWN-READER.md). The move must not change the plugin's facts by one byte. On this machine the
-    golden files show that for made-up captures; in the lab, round L1 shows it for real ones: the plugin
-    of the kit before the move and of the kit after it read the same capture, and their facts must be the
-    same. The first line of a facts file names the reader's version ("reader"), which differs between two
-    kits for no reason of the logic. So the lab compares this hash, which leaves that one text out.
+    This script was created when the reader's logic moved out of the former optional integration into
+    tpwaits/collect.py. It remains a strict way to compare facts from different builds: the first line names
+    the reader's version ("reader"), which can differ even when the observations do not. The lab therefore
+    compares this hash, which leaves that one text out and preserves every other byte.
 
 WHAT IS HASHED, AND WHY THE HASH STANDS FOR THE BYTES
     The file's own bytes, line by line. Only the first line, the meta line, is written again without its

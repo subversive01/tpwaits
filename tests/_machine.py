@@ -1,67 +1,8 @@
-"""tests/_machine.py -- one made-up Windows machine, described once, read by both readers.
+"""A synthetic Windows machine rendered as raw or QEMU ELF memory for standalone-reader tests.
 
-WHAT IT IS
-    A neutral description of a made-up machine (Machine). The kernel side: its programs and their handle
-    tables (at levels 0, 1 and 2), its kernel objects with their types, names, wait lists and packets, the
-    type table and the per-boot cookie, the build strings and the clocks. The program side: each program's
-    own memory (the records a wait leads to, saved processor states, timer queues), its region tree
-    (MadeRegion), the program files mapped in it with their headers, debug records and exported functions
-    (ProgramFile), and how each of its pages is held: valid, in transition, or shared with another program
-    through a prototype entry. The description says WHAT the machine holds. Two renderers say how each reader
-    sees it:
-      to_standins(machine)   the stand-ins for Volatility that tests/test_plugin.py has always used, as the
-                             keyword arguments of its run_reader(): read through the plugin's
-                             VolatilitySource;
-      to_image(machine, path, form)
-                             a capture file ("raw" or "elf") with real x64 page tables, a kernel image whose
-                             debug record names the symbol file, the hints find_kernel looks for, and a
-                             dict-backed stand-in for the symbol file: read through find_kernel and OwnSource.
-    write_symbol_folder(machine, folder) also writes a real (made-up) symbol file for the command's tests.
-
-WHY IT EXISTS
-    The own reader must write what the plugin writes (design/OWN-READER.md, slice S6). The only fair test of
-    that on this Mac is one machine fed to both: the same description, rendered for each reader, and the
-    facts compared with the lab's own comparer. Every byte of memory both readers see comes from
-    kernel_pages(). The stand-ins' other answers, which Volatility gives without the plugin reading memory
-    (object names, the type table, each program's number, name and 32-bit flag, the cookie), come from the
-    same description, not from those bytes. The stand-in's type table is the description's whole: it does
-    not apply rule A4. So a description both readers must agree on keeps a type table with no gap and no
-    slot whose own index differs; rule A4 itself is tested in tests/test_own_objects.py.
-
-ONE RULE OF THE RENDERING: MEMORY IS WHOLE PAGES
-    The capture file holds memory a page at a time, and the stand-in's memory (test_plugin.Layer) holds it a
-    piece at a time. So that both say the same about what is in the capture, the stand-in gets one piece per
-    run of adjacent pages: a read the image can answer, the stand-in answers too, and a read that runs into
-    a page the image lacks fails in both. (The stand-in also gets a copy of each object's header as a piece
-    of its own, because its handle walk looks a header up by its address; the bytes are the same.)
-
-WHAT THE STAND-INS ARE NOT
-    The stand-ins are written by the same author as this file and as the own reader (tests/test_plugin.py
-    says so too). Agreement here shows that the two readers agree on this author's model of Windows. On real
-    captures, lab round L2 (order a27) showed the kernel side's lines are the plugin's, and lab round L3
-    (order a28) every kind of line by position but for a file name of length 0 (fixed since, and run in
-    lab round L4, orders a29 and a31: every kind of line the same), on the lab's 29 captures of two
-    Windows Server builds only. The choices the stand-ins make
-    where Volatility's own behaviour is not known here, each marked EXPECTED where it is made:
-      - a program's name is handed to the stand-in cut at its first NUL (Volatility's text ends there);
-      - the stand-in's kernel layer says its address mask is 0xffffffffffff (lab round L0, section 11, A30);
-      - the symbol file's identity has no version text (pe_version_string null on all 29 lab captures, A31);
-      - the stand-in lists a program's regions in the order parent, then left side, then right side: the own
-        reader's default walk (tpwaits/own/regions.py, WALK_ORDER), with which lab round L3 found the
-        plugin's region lines by position on the lab's 29 captures (not known beyond them);
-      - which pages of a program the stand-in's memory holds follows a page policy given to to_standins():
-        round L3 found the plugin's lines the own reader's under WITH_TRANSITION on the lab's captures (rule
-        A74), but how Volatility treats each kind of page is still not known here;
-      - Volatility's reader of a debug record answers with the record's GUID (in lower case), age and name
-        for each program file whose description gives one, and with nothing for any other file.
-
-ONE EXCEPTION TO "THE SAME BYTES"
-    The page of prototype entries (PROTOTYPE_AREA) holds physical addresses, which only the capture file has,
-    so only to_image() writes it. No line of the facts reads it; only the own reader's paging follows it.
-
-Made-up data only. Written from the public definitions the own reader's modules cite, and from this repo's
-own notes (design/OWN-READER-MAPS.md, item D8: the process list, the handle table, the object header and its
-optional headers, the type table, the region records). It shares no code with the reader.
+The model covers programs, handle tables, kernel objects, wait packets, page tables, process memory, region
+trees, PE images, symbols, and clocks. Every address, name, and byte is invented. The renderer is built from
+the public formats cited by the standalone reader and shares no implementation code with that reader.
 """
 import collections
 import dataclasses
@@ -78,9 +19,7 @@ HIGH = 0xFFFF << 48                     # the top bits a kernel pointer carries 
 PAGE = 0x1000
 
 # ---- the kernel: where it is, and its variables ------------------------------------------------------------
-# The load base and the two build variables are those of tests/test_plugin.py's stand-in Kernel, which its
-# run_reader() always builds; to_standins() checks that they still are. In the full form the base is
-# 0xFFFFF80000000000, the first 2 MB step of the range find_kernel searches.
+# In the full form the kernel base is 0xFFFFF80000000000, the first 2 MB step of the range find_kernel searches.
 KERNEL_BASE = 0xF80000000000
 IMAGE_SIZE = 0x01000000                 # SizeOfImage of the made-up kernel: every RVA below lies inside it
 # One page of the image holds the variables; the cookie has a page of its own, so that a machine can leave
@@ -228,8 +167,8 @@ class HandleTable:
 
 
 # A region's protection, as the small index its record keeps (the 5-bit field u.VadFlags.Protection), in the
-# order tests/test_plugin.py's stand-ins number them (its PROTECT_VALUES): Microsoft's "Memory Protection
-# Constants" none, read, execute, execute+read, read+write, write-copy, execute+read+write, execute+write-copy.
+# fixture's order: Microsoft's "Memory Protection Constants" none, read, execute, execute+read, read+write,
+# write-copy, execute+read+write, execute+write-copy.
 (NOACCESS, READONLY, EXECUTE, EXECUTE_READ, READWRITE, WRITECOPY, EXECUTE_READWRITE,
  EXECUTE_WRITECOPY) = range(8)
 
@@ -241,8 +180,7 @@ class MadeRegion:
     start, end       its first byte and its LAST byte (inclusive); both in the user half, start on a page's
                      first byte and end on a page's last byte
     file             the name of the file mapped in it, or None for none; "" for a file whose name has
-                     length 0 (in the image the name's Length is 0; the plugin's stand-in answers for it as
-                     Volatility did on two real captures, order a28, Part 0: not with text)
+                     length 0 (in the image the name's Length is 0)
     private          True for private memory (no file can be behind it)
     protection       its protection index (NOACCESS ... EXECUTE_WRITECOPY)
     name_in_capture  False: the text of the file's name lies on a page the capture does not hold
@@ -323,8 +261,7 @@ class Program:
                  entry is not valid
     shared       {page address: (key of Machine.shared, "valid" or "prototype")}: a page of a file shared
                  with other programs, mapped straight ("valid") or through a prototype entry
-    memory_opens False: its memory cannot be opened at all (its record's page-table base is 0, and the
-                 stand-in's Volatility adds no layer for it)"""
+    memory_opens False: its memory cannot be opened at all (its record's page-table base is 0)"""
     pid: int
     name: bytes = b"service.exe"
     table: HandleTable = None
@@ -381,8 +318,8 @@ class Machine:
     shared: dict = dataclasses.field(default_factory=dict)
 
 
-# A type table: the names the readers act on at the numbers test_plugin.py gives them, and a made-up name in
-# every other slot from 2 up, so that the table has no gap before the last of them.
+# A type table: the names the reader acts on at the fixture's assigned numbers, and a made-up name in every
+# other slot from 2 up, so that the table has no gap before the last of them.
 NAMED_TYPES = {18: "Event", 20: "IoCompletion", 38: "WaitCompletionPacket", 42: "Section", 44: "IRTimer",
                46: "Semaphore", 47: "Mutant"}
 FULL_TYPES = {index: NAMED_TYPES.get(index, "MadeUpType%d" % index) for index in range(2, 48)}
@@ -401,10 +338,8 @@ def stored_type(header, index, cookie):
     return index if cookie is None else (index ^ cookie ^ (header >> 8)) & 0xFF
 
 
-# ---- the scene test_plugin.py's capture() builds, as a description -------------------------------------
-# Every address and value here is the one tests/test_plugin.py's capture() and timer_queue() use, so that a
-# test written for those runs on this description with the same expected values. tests/test_readers_agree.py
-# holds the two files' constants equal.
+# ---- the shared synthetic waits-and-timers scene --------------------------------------------------------
+# Every address and value below is fixed so source-contract and physical-capture tests share expectations.
 
 EVENT, PORT, TIMER, PACKETS = 0xD8812A000000, 0xD8812A001000, 0xD8812A002000, 0xD8812B000000
 TABLE = 0xD88100001000
@@ -418,11 +353,11 @@ SPARE = {"mid_page": 0xD8812C000400, "page_start": 0xD8812C002000 - 0x30,
 OBJECT_NAMES = {EVENT: "\\BaseNamedObjects\\MadeUpEvent", PORT: "\\MadeUpPort", PACKETS: "\\MadeUpPacket",
                 TIMER: "\\MadeUpTimer"}
 ACCESS = 0x1F0003
-# ntdll.dll's debug record: the identity tests/test_plugin.py's stand-in hands back for it (NTDLL_ANSWERS),
-# as the GUID's fields. Its text is 0F1E2D3C4B5A69788796A5B4C3D2E1F0.
+# ntdll.dll's synthetic debug record, as the GUID's fields. Its text is
+# 0F1E2D3C4B5A69788796A5B4C3D2E1F0.
 NTDLL_IDENTITY = ((0x0F1E2D3C, 0x4B5A, 0x6978, bytes.fromhex("8796A5B4C3D2E1F0")), 2, "ntdll.pdb")
 KERNEL32_FILE, NTDLL_FILE = "\\Windows\\System32\\kernel32.dll", "\\Windows\\System32\\ntdll.dll"
-# The thread-pool timer queue of tests/test_plugin.py's timer_queue().
+# The synthetic thread-pool timer queue.
 QUEUE_MEM = HEAP + 0x80000              # where the queue and its records live
 PLACE = QUEUE_MEM + 0x100               # the place the kernel's packet on the queue's timer points at
 TIMER_RECORDS = [QUEUE_MEM + 0x400 + 0x200 * i for i in range(5)]
@@ -438,7 +373,7 @@ def wait_record(index):
 
 def waits_scene(waits=12, timer=False, spare=None, zero_packet=None, types=None, cookie=0xA7, pid=WAITS_PID,
                 eprocess=None, zero_record=None, queue=None):
-    """tests/test_plugin.py's capture(), kernel side and program side: one program with `waits` armed wait
+    """A kernel side and program side with one program and `waits` armed wait
     packets on one event, whose completions go to one port; with timer, a timer object; with spare (a SPARE
     name), one more packet that was never armed. The bytes are those capture() writes.
 
@@ -514,7 +449,7 @@ def waits_regions(extra=()):
 
 
 def timer_queue_memory(children=(1, 2, 3), grandchildren=(4,)):
-    """The program memory of tests/test_plugin.py's timer_queue(), 0x2000 bytes from QUEUE_MEM: the two root
+    """The synthetic timer queue's program memory, 0x2000 bytes from QUEUE_MEM: the two root
     pointers beside PLACE, a root record (the timer inside a wait) with the given records in its ring of
     children, and more below the second of those; one timer's context points at BEHIND_RECORD. A bytearray,
     so a test can damage it before handing it to waits_scene(queue=...)."""
@@ -643,7 +578,7 @@ def new_object(number, type_index, **options):
     return KernelObject(header, type_index, options.pop("body", _list_head(head, head)), **options)
 
 
-# ---- the bytes both readers see -------------------------------------------------------------------------
+# ---- the bytes encoded in the synthetic capture --------------------------------------------------------
 
 class _Memory:
     """Kernel memory under construction, page by page (48-bit page address -> bytearray)."""
@@ -964,21 +899,46 @@ def _put_list(memory, machine, places):
 
 # ---- the program side: its own memory, page by page ---------------------------------------------------------
 
-# Where tests/_made_image.py-style debug records go in a ProgramFile: past the list of exported functions,
-# which tests/test_plugin.py's module_image lays out from 0x5000 to 0x5800, and inside its 0x9000 bytes.
+# Where synthetic debug records go in a ProgramFile: past the export table at 0x5000..0x5800 and inside its
+# 0x9000 bytes.
 DEBUG_DIRECTORY_AT, CODEVIEW_AT = 0x6000, 0x6100
+
+
+def module_image(exports, forwarders=(), image_size=0x9000, bits=64):
+    """A minimal synthetic PE image with an export table."""
+    image = bytearray(image_size)
+    image[0:2] = b"MZ"
+    struct.pack_into("<I", image, 0x3C, 0x80)
+    image[0x80:0x84] = b"PE\0\0"
+    struct.pack_into("<H", image, 0x80 + 0x18, 0x20B if bits == 64 else 0x10B)
+    directory = 0x80 + 0x18 + (0x70 if bits == 64 else 0x60)
+    table, size = 0x5000, 0x800
+    struct.pack_into("<II", image, directory, table, size)
+    names = sorted(list(exports) + [(name, None) for name in forwarders])
+    functions, name_table, ordinals, strings = table + 0x40, table + 0x100, table + 0x200, table + 0x300
+    struct.pack_into("<IIIII", image, table + 20, len(names), len(names), functions, name_table, ordinals)
+    at = strings
+    for index, (name, offset) in enumerate(names):
+        if offset is None:
+            offset = at
+            text = b"OTHER.Function\0"
+            image[at:at + len(text)] = text
+            at += len(text)
+        struct.pack_into("<I", image, functions + 4 * index, offset)
+        struct.pack_into("<I", image, name_table + 4 * index, at)
+        struct.pack_into("<H", image, ordinals + 2 * index, index)
+        image[at:at + len(name) + 1] = name.encode() + b"\0"
+        at += len(name) + 1
+    return image
 
 
 def program_file_bytes(described):
     """The bytes of a ProgramFile as Windows maps it.
 
-    The header and the list of exported functions are tests/test_plugin.py's module_image(), so that the
-    damages its tests make to that layout apply here unchanged. With an identity, a debug directory of one
-    CodeView entry is added, from Microsoft's "PE Format": SizeOfOptionalHeader (the COFF file header's sixth
-    member) and NumberOfRvaAndSizes as a linker writes them, data directory 6 pointing at the entry, and the
-    RSDS record it names."""
-    import test_plugin                          # here, not at the top: it puts stand-ins for Volatility in place
-    image = test_plugin.module_image(described.exports, described.forwarders, bits=described.bits)
+    With an identity, a debug directory of one CodeView entry is added, from Microsoft's "PE Format":
+    SizeOfOptionalHeader and NumberOfRvaAndSizes are set as a linker writes them, data directory 6 points at
+    the entry, and the RSDS record it names is included."""
+    image = module_image(described.exports, described.forwarders, bits=described.bits)
     if described.identity is not None:
         guid, age, name = described.identity
         at = struct.unpack_from("<I", image, made.E_LFANEW_AT)[0]
@@ -1030,164 +990,6 @@ def held_pages(machine, program, policy=VALID_PAGES_ONLY):
         if how == "valid" or policy.prototype:
             held[page] = machine.shared[key]
     return held
-
-
-# ---- rendering 1: the stand-ins of tests/test_plugin.py -------------------------------------------------
-
-def to_standins(machine, policy=VALID_PAGES_ONLY):
-    """The keyword arguments of tests/test_plugin.py's run_reader() for this machine: its stand-in kernel
-    memory (Layer), each program's memory (a Layer of its own, by name), its programs (Proc) with their
-    regions, the record layout, the object names, the symbol file's metadata, the type table, and the answers
-    of Volatility's reader of a debug record. Read through the plugin's VolatilitySource.
-
-    policy: which of a program's pages the stand-in's memory holds (see held_pages). EXPECTED: how Volatility
-    reads a page in transition or behind a prototype entry is not known here; lab round L3 found its lines
-    the own reader's under WITH_TRANSITION (rule A74). A test compares the two readers under one policy at a
-    time."""
-    import test_plugin                          # here, not at the top: it puts stand-ins for Volatility in place
-    if (test_plugin.KERNEL_BASE, test_plugin.NT_BUILD_LAB_RVA, test_plugin.NT_BUILD_NUMBER_RVA) != \
-            (KERNEL_BASE, RVA["NtBuildLab"], RVA["NtBuildNumber"]):
-        raise AssertionError("tests/test_plugin.py's stand-in kernel has moved; tests/_machine.py must follow it")
-    rendered = kernel_pages(machine)
-    kernel = test_plugin.Layer(machine.cookie)
-    for start, data in _runs(rendered.pages):
-        kernel.put(start, data)
-    # The stand-in's own handle walk looks a header up as a piece of its own (tests/test_plugin.py,
-    # run_reader): give it each header's bytes, to the end of the pages that hold it.
-    for header in rendered.headers:
-        for start, data in _runs(rendered.pages):
-            if start <= header < start + len(data):
-                kernel.put(header, data[header - start:])
-    # EXPECTED (A30): Volatility's kernel layer gives the mask of its 48-bit addresses.
-    kernel.address_mask = MASK48
-    procs, layers, answers = [], {}, {}
-    for number, (program, eprocess, (record, code)) in enumerate(zip(machine.programs, rendered.eprocess,
-                                                                      rendered.tables)):
-        name = "program %d" % number
-        layers[name] = test_plugin.Layer()
-        for start, data in _runs(held_pages(machine, program, policy)):
-            layers[name].put(start, data)
-        procs.append(_proc(test_plugin, program, eprocess, record, code, name if program.memory_opens else None))
-        for base, described in program.files.items():
-            if not _debug_record_held(described):
-                continue
-            guid, age, pdb_name = described.identity
-            # EXPECTED: Volatility's reader of a debug record hands the GUID back in lower case (the plugin
-            # writes it in upper case), as tests/test_plugin.py's stand-in does.
-            answer = (guid_text(guid).lower(), age, pdb_name)
-            if answers.setdefault(base, answer) != answer:
-                raise ValueError("the stand-in answers by place only: two files with different debug records "
-                                 "are mapped at 0x%x" % base)
-    names = {item.header: item.name for item in machine.objects if item.name is not None and item.name_in_capture}
-    symbols = {name: dict(LAYOUT[name][1], size=size(name)) for name in ("_KWAIT_BLOCK", "_DISPATCHER_HEADER",
-                                                                          "_OBJECT_HEADER")}
-    # EXPECTED (A31): the lab's symbol files gave no version text.
-    metadata = types.SimpleNamespace(pdb_guid=GUID_TEXT, pdb_age=AGE, pe_version_string=None)
-    return {"kernel": kernel, "user": test_plugin.Layer(), "procs": procs, "symbols": symbols, "names": names,
-            "metadata": metadata, "type_names": dict(machine.types), "layers": layers, "ntdll_answers": answers}
-
-
-# The pages of a ProgramFile that a reader of its debug record reads: the header's (the MS-DOS and PE headers
-# lie in the first page, as module_image lays them out) and the debug directory's (which holds the CodeView
-# record too).
-DEBUG_RECORD_PAGES = frozenset({0, DEBUG_DIRECTORY_AT & ~(PAGE - 1), CODEVIEW_AT & ~(PAGE - 1)})
-
-
-def _debug_record_held(described):
-    """Whether the stand-in for Volatility's reader of a debug record answers for this ProgramFile: only when it
-    has an identity, every page that reader reads is in the capture, and nothing damaged its bytes. The image
-    rendering applies `missing` and `damage` to the bytes the own reader reads, so the stand-in must not answer
-    from `identity` alone. EXPECTED: Volatility's reader gives nothing for a file whose header or record is not
-    in the capture; what it gives for a damaged file is not known here, so the stand-in gives nothing for any
-    damage (the descriptions damage only files with no identity)."""
-    return described.identity is not None and described.damage is None \
-        and not described.missing & DEBUG_RECORD_PAGES
-
-
-def _proc(test_plugin, program, eprocess, record, code, layer_name):
-    """One stand-in program (test_plugin.Proc) for a described one, its memory the layer `layer_name`."""
-    fails, pointer, table_code = (), 1, None
-    if program.unreadable in ("record", "whole"):
-        pointer = test_plugin.UNREADABLE
-    elif program.table is None:
-        pointer = 0                                 # a null pointer, with no TableCode behind it
-    else:
-        pointer = record | HIGH
-        table_code = (code | HIGH) if program.table.record_in_capture else None
-    if program.unreadable == "wow64":
-        # The exit time and the count of threads lie after the 32-bit flag too (LAYOUT), on the page left out.
-        fails = ("wow64", "exit_time", "threads")
-    # EXPECTED: Volatility's text of a name ends at its first NUL. The stand-in then decodes the bytes with
-    # the error rule the plugin asks for.
-    proc = test_plugin.Proc(program.pid, table_code, _vads(test_plugin, program.regions), layer_name,
-                            name=program.name.split(b"\0")[0], wow64=program.wow64, table_pointer=pointer,
-                            fails=fails, exit_time=program.exit_time, threads=program.threads)
-    proc.vol = types.SimpleNamespace(offset=eprocess)       # where the record lies, in the 48-bit form (A29)
-    if program.unreadable == "wow64":
-        # The root of the region tree lies after the 32-bit flag, on the page the capture lacks.
-        def no_root():
-            raise test_plugin._Invalid("the root of the region tree is not in the capture")
-        proc.get_vad_root = no_root
-    return proc
-
-
-def _vads(test_plugin, root):
-    """The stand-in's regions (test_plugin.Vad) of a tree, in the order parent, left side, right side.
-    EXPECTED (A34): that is the order Volatility lists them in. Lab round L3 (order a28, 2026-11-30) found
-    the plugin's region lines in this order by position on the lab's 29 captures of two Windows Server
-    builds; beyond them it is not known."""
-    vads = []
-    for region in parent_left_right(root):
-        # A name of length 0: on two real captures the plugin wrote null for it (order a28, Part 0), so
-        # Volatility gave it no text. The stand-in answers the way it answers for no file.
-        if region.file is None or region.file == "":
-            name = test_plugin.NotApplicableValue()
-        else:
-            name = region.file if region.name_in_capture else test_plugin.NAME_FAILS
-        vads.append(test_plugin.Vad(region.start, region.end, name, region.private, broken=region.damaged,
-                                    protection=region.protection))
-    return vads
-
-
-def _runs(pages):
-    """[(start, bytes)] of each run of adjacent pages."""
-    runs = []
-    for page in sorted(pages):
-        if runs and runs[-1][0] + len(runs[-1][1]) == page:
-            runs[-1][1].extend(pages[page])
-        else:
-            runs.append((page, bytearray(pages[page])))
-    return [(start, bytes(data)) for start, data in runs]
-
-
-def run_plugin(machine, policy=VALID_PAGES_ONLY, protections=True):
-    """The plugin's facts for this machine, through the stand-ins ("paused" as the way it was taken).
-
-    protections  False: the stand-in for Volatility's region-protection helper (vadinfo) is taken away for
-                 this run, as on a Volatility that lacks it, so no region has a code answer; it is put back.
-
-    The stand-in marks a name read from Volatility's own handle entry (test_plugin.ENTRY_NAME_MARK), so its
-    own tests can see which way the plugin took. Volatility gives the same text either way, so the mark is
-    taken off for this run, and put back."""
-    import test_plugin
-    mark = test_plugin.ENTRY_NAME_MARK
-    test_plugin.ENTRY_NAME_MARK = ""
-    helpers = test_plugin._helpers
-
-    def without_protections(present, ntdll_identity=None):
-        """run_reader puts the stand-ins in place as it starts; then the protection helper is taken away."""
-        helpers(present, ntdll_identity)
-        if hasattr(test_plugin._WINDOWS_PLUGINS, "vadinfo"):
-            del test_plugin._WINDOWS_PLUGINS.vadinfo
-    if not protections:
-        test_plugin._helpers = without_protections
-    try:
-        return test_plugin.run_reader(**to_standins(machine, policy))[1]
-    finally:
-        test_plugin.ENTRY_NAME_MARK = mark
-        if not protections:
-            test_plugin._helpers = helpers
-            helpers(True)               # the usual state: every fuller stand-in in place
 
 
 # ---- rendering 2: a capture file and a symbol file --------------------------------------------------------

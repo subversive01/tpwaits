@@ -256,7 +256,7 @@ class TheCommand(unittest.TestCase):
         self.assertNotIn("not built", text)
 
     def test_a_folder_that_is_not_empty_is_refused_and_nothing_is_written(self):
-        # One rule for both readers (tpwaits/cli.py): the output folder is empty or does not exist yet.
+        # The command's folder rule (tpwaits/cli.py): it is empty or does not exist yet.
         for existing in (FINDINGS, READER, FACTS, "something else"):
             with self.subTest(existing=existing):
                 self.out = os.path.join(self.folder, "out-" + existing)
@@ -395,10 +395,9 @@ class TheCommand(unittest.TestCase):
         self.assertEqual(err, "")
         self.assertEqual(sorted(os.listdir("-out")), [FINDINGS, READER])
 
-    def test_the_file_names_are_the_plugins(self):
-        import test_plugin                                      # its stand-ins let the plugin's file load
+    def test_the_output_file_names_are_stable(self):
         self.assertEqual((own_main.FINDINGS_FILE, own_main.FACTS_FILE),
-                         (test_plugin.plugin.FINDINGS_FILE, test_plugin.plugin.FACTS_FILE))
+                         ("tpwaits-findings.jsonl", "tpwaits-facts.jsonl"))
 
     def test_run_as_a_separate_process(self):
         # A separate process, from the repo's root, in the form the command's own text gives. Not with -I: -I

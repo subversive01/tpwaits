@@ -12,13 +12,12 @@ WHAT IT IS
     The few choices made here are named where they are made, each with its reason.
 
 WHY IT EXISTS
-    The tool reads a capture without Volatility (design/OWN-READER.md, slices S6 and S7). The collection logic
-    is shared with the Volatility plugin and asks only for this contract, so both readers write the facts the
-    same way. Lab round L2 (order a27) showed the kernel side's lines are the plugin's on the lab's 29 kept
-    captures of two Windows Server builds; lab round L3 (order a28, 2026-11-30) showed every kind of line is
-    the plugin's by position on those 29 under WITH_TRANSITION, but for a file name of length 0, written as
-    an empty text where the plugin writes null (fixed since; the fix has not been run in the lab). Neither
-    round read a raw capture, desktop Windows or a running machine.
+    The tool reads a capture directly (design/OWN-READER.md, slices S6 and S7), while the collection logic
+    asks only for the contract in tpwaits/source.py. Historical lab rounds L2 and L3 compared this reader's
+    facts with the former optional reader on 29 kept captures of two Windows Server builds. Every kind of
+    line matched by position under WITH_TRANSITION except a zero-length file name; that was corrected and
+    the full comparison passed in round L4. Those rounds did not cover a raw capture, desktop Windows, or a
+    running machine.
 
 ONE BOUND ACROSS A WHOLE RUN FOR REGIONS
     tpwaits/own/regions.py bounds one program's walk. A forged capture can point every program at the same
@@ -34,9 +33,8 @@ HOW A FAILURE LOOKS
     ends early also leaves one line in the facts (ListEndsEarly), so the inventory is not called complete.
 
 SOURCES
-    design/OWN-READER-MAPS.md, map A (what the plugin takes from Volatility) and item D8 (the process list, the
-    process fields, the handle table); design/OWN-READER.md, section 9 (A16, A18, A26) and section 11 (A29 to
-    A33).
+    design/OWN-READER-MAPS.md, map A and item D8 (the process list, process fields, and handle table);
+    design/OWN-READER.md, section 9 (A16, A18, A26) and section 11 (A29 to A33).
 """
 import struct
 
@@ -47,9 +45,8 @@ from .objects import kernel_address
 from .paging import ADDRESS_BITS, CR3_ADDRESS_MASK, PROGRAM_POLICY, USER_HALF_END, AddressSpace, PagePolicy, PteBits
 from .pdb import PdbError
 
-# meta.handle_source: the own reader walks each handle table itself and has no second walk to check it with
-# (the plugin's has Volatility's). The lab comparer's rule N1 takes it off both files. The text is the
-# contract's (tpwaits/source.py), because the findings name the one walk by it (rule A53).
+# meta.handle_source: the reader walks each handle table itself and has no second walk to check it with. The
+# text is the contract's (tpwaits/source.py), because the findings name the one walk by it (rule A53).
 HANDLE_SOURCE = OWN_HANDLE_SOURCE
 # meta.layer_address_mask: the mask of the addresses tpwaits/own/paging.py reads, 48 bits; the value lab round
 # L0 found the plugin writes on every capture (A30).

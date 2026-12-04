@@ -3,10 +3,10 @@
 
 WHY THIS EXISTS
     tpwaits/collect.py talks only to the contract of tpwaits/source.py. These tests show that the contract is
-    enough on its own: the source below is written here from the contract's own words, shares nothing with the
-    stand-ins for Volatility in tests/test_plugin.py, and imports nothing from Volatility. For each guarded
-    group of the contract (design/OWN-READER.md, section 3 and A18) a failure gives exactly the facts the plan
-    says. Every expected value is worked out by hand from the made-up machine below, never copied from a run.
+    enough on its own: the source below is written from the contract's own words, shares nothing with the
+    larger capture fixtures, and imports no external memory framework. For each guarded group of the contract
+    (design/OWN-READER.md, section 3 and A18), a failure gives exactly the facts the plan says. Every expected
+    value is worked out by hand from the made-up machine below, never copied from a run.
 
     The last tests check that collect.py and source.py import no Volatility module, in a fresh Python process
     in which no Volatility module can be imported at all.

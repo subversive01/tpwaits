@@ -5,9 +5,7 @@ WHAT IS TESTED
     TheHandleSlotLimit   rule A47 (design/OWN-READER.md, section 13): tpwaits/collect.py walks at most
                          HANDLE_SLOT_LIMIT handle slots in one run. Reaching it stops the handle walk, says so in
                          a "handle table not read" line for each table it leaves unread, and makes the inventory
-                         incomplete. The logic is shared, so both readers are held to it: the plugin through the
-                         stand-ins for Volatility, the own reader through a capture file. The limit is set low
-                         here; under it nothing changes (the golden files hold that for the plugin).
+                         incomplete. The limit is set low here and exercised through a synthetic capture file.
     TheRegionBoundOfARun the own reader's bound on the regions of a whole run (tpwaits/own/source.py): a
                          forged capture may point every program at one very large tree. Reaching the bound is a
                          vad_error line that says so.
@@ -25,9 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(ROOT, "lab"))
 import _machine as machine                                  # noqa: E402
-import own_vs_plugin                                        # noqa: E402  the lab's comparer
 
 from tpwaits import collect                                 # noqa: E402
 from tpwaits.facts import Facts                             # noqa: E402
@@ -35,9 +31,6 @@ from tpwaits.own import regions as own_regions              # noqa: E402
 from tpwaits.own import source as own_source                # noqa: E402
 
 SLOTS_PER_TABLE = 256                   # one page of entries: 4096 bytes / 16 bytes per entry
-RUN_AT = "0000000"
-KERNEL_KINDS = ("meta", "proc", "handle_error", "handle", "handle_page_unreadable", "handle_untyped", "inventory",
-                "object", "packet", "packet_not_read")
 
 
 def three_programs():
@@ -51,11 +44,11 @@ def three_programs():
 class TheHandleSlotLimit(unittest.TestCase):
 
     def readers(self, described, limit):
-        """{reader: records} of both readers over `described`, with collect's limit set to `limit`."""
+        """The standalone reader's records over `described`, with collect's limit set to `limit`."""
         kept, collect.HANDLE_SLOT_LIMIT = collect.HANDLE_SLOT_LIMIT, limit
         try:
             with tempfile.TemporaryDirectory() as folder:
-                return {"plugin": machine.run_plugin(described), "own": machine.run_own(described, folder)}
+                return {"standalone": machine.run_own(described, folder)}
         finally:
             collect.HANDLE_SLOT_LIMIT = kept
 
@@ -119,12 +112,6 @@ class TheHandleSlotLimit(unittest.TestCase):
                 self.assertEqual(self.lines(records, "handle_error"), [])
                 self.assertEqual(self.lines(records, "inventory")[0]["tables_read"], 2)
 
-    def test_both_readers_write_the_same_facts_under_the_limit(self):
-        found = self.readers(three_programs(), 300)
-        verdict, said = own_vs_plugin.compare_readers(found["plugin"], found["own"], RUN_AT, RUN_AT,
-                                                      kinds=KERNEL_KINDS)
-        self.assertIs(verdict, True, "\n".join(said))
-
     def test_the_limit_is_far_above_a_real_machine(self):
         # The lab's largest capture has 21,045 handle lines over 75 programs; a busy server a few hundred
         # thousand handles. The limit must not cut either.
@@ -145,8 +132,7 @@ def seven_each(*pids, name=None):
 
 class TheRegionBoundOfARun(unittest.TestCase):
     """tpwaits/own/source.py bounds the regions of a whole run (REGIONS_PER_RUN records and
-    REGION_NAME_BYTES_PER_RUN bytes of names), set low here. Own reader only: the plugin has Volatility's walk,
-    which has no such bound, so the two differ past it, and only on a capture no real machine gives."""
+    REGION_NAME_BYTES_PER_RUN bytes of names), set low here."""
 
     def own(self, described, **limits):
         kept = {name: getattr(own_source, name) for name in limits}

@@ -250,6 +250,20 @@ class Findings(unittest.TestCase):
                 self.assertEqual(set(row["checks"].values()), {"pass"})
         self.assertEqual(len({row["id"] for row in self.rows}), len(self.rows))
 
+    def test_the_explanation_and_the_judges_failed_checks_are_one_answer(self):
+        facts = Facts(records=with_end(self.records))
+        layout, _ = layouts.choose(facts, known=LAB)
+        values = set()
+        for edge in judge.edges(facts, layout):
+            if edge["kind"] != "edge" or edge["pid"] is None:
+                continue
+            detail, _ = judge.explain(facts, layout, edge)
+            not_passed = sorted(name for name, value in detail.items() if value in ("fail", "not_read"))
+            self.assertEqual(not_passed, edge["failed"], edge["packet"])
+            self.assertEqual(set(detail), set(judge.CHECKS))
+            values.update(detail.values())
+        self.assertEqual(values, {"pass", "fail", "not_read", "not_applicable"})
+
     def test_not_read_is_never_shown_as_fail(self):
         row = self.row("record_not_read")
         self.assertEqual(row["checks"]["wait_names_this_packet"], "not_read")
@@ -427,15 +441,19 @@ class OtherCaptures(unittest.TestCase):
             self.assertEqual(row["checks"]["wait_names_this_packet"], "pass")     # the records do agree
             self.assertEqual(row["checks"]["callback_and_context_read"], "not_read")
 
-    def test_a_lab_tested_callback_carries_no_caveat(self):
-        cal, truth = made_up.world_a(L).write(self.tmp.name, "cal")
-        from _worlds import frozen
-        profile = frozen.calibrate(frozen.Facts(cal), frozen.load_truth(truth))
-        findings = report.build(Facts(records=with_end(self.records(big_world(L)))), explicit=profile)["findings"]
-        verified = [r for r in rows_of(findings) if r["status"] == "armed_verified"]
+    def test_a_lab_tested_callback_carries_no_assumption_caveat(self):
+        layout = LAB[0]
+        identity = layout["identity"]
+        world = big_world(L)
+        kernel = identity["kernel"]
+        world.build = (kernel["pdb_guid"], kernel["pdb_age"], "20348.1.amd64fre")
+        findings = report.build(
+            Facts(records=with_end(self.records(world, ntdll=identity["ntdll"]))), known=[layout])["findings"]
+        verified = [record for record in rows_of(findings) if record["status"] == "armed_verified"]
         self.assertTrue(verified)
+        self.assertEqual(findings[0]["layout"]["evidence"], "lab_tested")
+        self.assertEqual(verified[0]["action"]["callback_position"], "lab_tested")
         self.assertNotIn("assumed", verified[0]["sentence"])
-        self.assertEqual(verified[0]["action"]["callback_position"], "given")
 
     def test_a_program_that_could_not_be_read_at_all_is_said_so_and_exits_3(self):
         """Review finding M2."""

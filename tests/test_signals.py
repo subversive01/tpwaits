@@ -23,7 +23,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _worlds import with_end
-import test_plugin as made                                  # noqa: E402  its made-up capture and stand-ins
+import _made_capture as made                               # noqa: E402
 
 from tpwaits import cli, collect, report, signals           # noqa: E402
 from tpwaits.facts import Facts                             # noqa: E402

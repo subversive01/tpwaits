@@ -1,6 +1,6 @@
 # Using tpwaits
 
-`tpwaits` reports Windows thread-pool waits, thread-pool timers, and timer-queue timers it can identify in a memory capture. Run the commands from the repository root with Python 3.9 or later. The default reader uses the Python standard library.
+`tpwaits` reports Windows thread-pool waits, thread-pool timers, and timer-queue timers it can identify in a memory capture. Run the commands from the repository root with Python 3.9 or later. The standalone reader uses the Python standard library.
 
 ## Try the synthetic example
 
@@ -12,7 +12,7 @@ The tool prints a report and writes JSON Lines findings. The bundled `examples/e
 
 ## Read a capture
 
-The default reader accepts raw physical memory images and QEMU ELF core files from x64 Windows. It opens the capture in read-only mode.
+The standalone reader accepts raw physical memory images and QEMU ELF core files from x64 Windows. It opens the capture in read-only mode.
 
 ```bash
 python3 -m tpwaits run capture.raw --taken paused --out-dir results
@@ -20,21 +20,13 @@ python3 -m tpwaits run capture.raw --taken paused --out-dir results
 
 - Use `--taken paused` for a capture of a paused machine or `--taken running` for a capture made from inside a running machine. The report records the value you supply.
 - Choose a new or empty directory for `--out-dir`. The default directory is `tpwaits-out`.
-- The findings go into `tpwaits-findings.jsonl`. The default reader also writes `tpwaits-reader.txt` with details about finding and reading the kernel.
+- The findings go into `tpwaits-findings.jsonl`. The reader also writes `tpwaits-reader.txt` with details about finding and reading the kernel.
 
 ### Set up kernel symbols
 
-The default reader uses the Windows kernel's matching `ntkrnlmp.pdb`. It checks the PDB's GUID and age against the capture. Its default cache is `~/.tpwaits/symbols`. Use `--symbols DIR` for a different cache. Create that directory before using it with `--fetch-symbols`.
+The reader uses the Windows kernel's matching `ntkrnlmp.pdb`. It checks the PDB's GUID and age against the capture. Its default cache is `~/.tpwaits/symbols`. Use `--symbols DIR` for a different cache. Create that directory before using it with `--fetch-symbols`.
 
 Place a PDB under `ntkrnlmp.pdb/<GUID><AGE>/ntkrnlmp.pdb` inside the cache. If the reader stops for a missing PDB, its message gives the required location. Add `--fetch-symbols` to let it retrieve the missing file from Microsoft's public symbol server.
-
-### Use the Volatility reader
-
-With Volatility 3 installed, pass `--reader volatility` to use the included plugin. Use `--vol COMMAND` to specify the Volatility executable or `--offline` to use its local symbols.
-
-```bash
-python3 -m tpwaits run capture.raw --reader volatility --taken paused --out-dir volatility-results
-```
 
 ### Save and recheck the facts
 
@@ -88,7 +80,7 @@ python3 -m tpwaits judge tests/golden/default.jsonl --out a.jsonl --quiet
 python3 -m tpwaits judge tests/golden/behind.jsonl --out b.jsonl --quiet
 python3 -m tpwaits judge tests/golden/signals_world.jsonl --out c.jsonl --quiet
 python3 -m tpwaits baseline make a.jsonl b.jsonl --out mine.jsonl --says "Two made-up captures of one made-up build, paused"
-python3 -m tpwaits baseline check mine.jsonl --sha256 2a18afeac1cc6d1b72ef71a5d073ae42e473237583f115115b4582e317180cce
+python3 -m tpwaits baseline check mine.jsonl --sha256 eed856d4cd097aa8ae6a4013e0e4176bc12c2249c901275b389910e23f4c403b
 python3 -m tpwaits baseline show mine.jsonl --rare
 python3 -m tpwaits baseline compare c.jsonl --baseline mine.jsonl --out cmp.jsonl
 ```
@@ -122,4 +114,4 @@ What the script itself counts in the findings (not the AI's words):
 
 ## Validation
 
-Blind lab tests used purpose-built test programs. The Windows Server 2022 and 2025 runs were graded using the Volatility reader's output. The Windows Server 2019 and Windows 10 22H2 runs were graded using the standalone reader's output.
+Blind lab tests used purpose-built test programs. Historical Windows Server 2022 and 2025 runs were graded with the earlier optional reader; Windows Server 2019 and Windows 10 22H2 runs were graded with the standalone reader shipped here. The [white paper](https://github.com/subversive01/tpwaits/releases/download/v0.10.1/tpwaits.pdf) describes the method and validation in detail.

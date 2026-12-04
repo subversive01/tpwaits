@@ -1368,7 +1368,7 @@ class Compare(unittest.TestCase):
                     self.assertNotIn(json.dumps(one), text)
                 self.assertNotIn("\\", text)
 
-    def test_findings_bytes_and_the_judges_hash_are_unchanged(self):
+    def test_findings_bytes_are_unchanged_and_the_judges_source_is_pinned(self):
         def read(name):
             with open(FILES[name], "rb") as stream:
                 return stream.read()
@@ -1379,7 +1379,7 @@ class Compare(unittest.TestCase):
             self.assertEqual(read(name), judged(name)[1])
         with open(os.path.join(ROOT, "tpwaits", "judge.py"), "rb") as stream:
             self.assertEqual(hashlib.sha256(stream.read()).hexdigest(),
-                             "4bf8519f91bf304909851140dbcfccc3d931a94f4611f0b0d13343cba705df14")
+                             "af79e81fb60bb40dc1b369375b7d42e2d713d50e42f3c252967ada261f745833")
         # The judge's bytes in a process that never imported tpwaits.baseline, and in this one, which has run it.
         script = ("import sys; sys.path.insert(0, %r); from tpwaits import report; from tpwaits.facts import Facts; "
                   "sys.stdout.buffer.write(report.to_bytes(report.build(Facts(%r))['findings']))"

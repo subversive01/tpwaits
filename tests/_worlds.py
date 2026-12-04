@@ -1,6 +1,6 @@
-"""Shared test helpers: the frozen research tool, its made-up worlds, random worlds, format-4 facts.
+"""Shared test helpers: made-up worlds, random worlds, and format-4 facts.
 
-Everything here is made-up data. No capture and no Volatility are needed.
+Everything here is made-up data. No capture or external framework is needed.
 """
 import json
 import os
@@ -8,12 +8,10 @@ import random
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-for folder in (ROOT, os.path.join(ROOT, "extractor")):
-    if folder not in sys.path:
-        sys.path.insert(0, folder)
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
 
-import wdt_core as frozen            # noqa: E402  the frozen research tool (r3); never edited
-import test_wdt_core as made_up      # noqa: E402  its made-up worlds
+import _made_world as made_up        # noqa: E402
 
 LAYOUTS = {"invented": made_up.ASSUMED, "lab_shape": made_up.OBSERVED}
 CODE = (0x1E000000000, 0x1EFFFFFFFFF)       # where the made-up worlds put callbacks that have no file

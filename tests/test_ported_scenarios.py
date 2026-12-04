@@ -1,21 +1,11 @@
 #!/usr/bin/env python3
-"""Scenarios of the plugin's own tests, run against BOTH readers with the same expected values.
+"""Standalone-reader scenarios retained from the original two-reader acceptance suite.
 
 Run: python3 -I tests/test_ported_scenarios.py
 
-WHAT IS HERE
-    The scenarios of tests/test_plugin.py's classes TimerQueues and Exports and of tests/test_signals.py's class
-    TheReader that run the reader over a made-up capture, ported onto tests/_machine.py's one description of
-    a machine. Each runs twice, as two subtests: through the plugin (the stand-ins for Volatility) and through
-    the own reader (a capture file with real page tables, find_kernel and OwnSource). The expected values are
-    the original tests' own, unchanged: the description puts every record at the place the original put it
-    (tests/test_readers_agree.py holds the constants equal). The original tests stay where they are; the tests
-    there that check a pure function of tpwaits/collect.py (the heap walk alone, the exports reader alone, the
-    saved-state test, the known layouts) read no capture and are not repeated here.
-
-WHERE THE DATA COMES FROM
-    Made-up data only: the description of tests/test_plugin.py's capture() and timer_queue() (waits_scene,
-    timer_queue_memory) and of tests/test_signals.py's build() (signals_scene).
+The timer-queue, export-table, malformed-memory, boundary, and saved-state scenarios below all run through
+the shipped reader: a synthetic capture file with real page tables, kernel discovery, and OwnSource. Their
+expected values are unchanged; only the removed external-reader duplicate has been dropped.
 """
 import json
 import os
@@ -29,7 +19,7 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 import _machine as machine                                  # noqa: E402
-import test_plugin                                          # noqa: E402  its helpers for exports and rows
+import _made_capture as made                               # noqa: E402  shared synthetic helpers
 
 from tpwaits import collect, report                         # noqa: E402
 from tpwaits.facts import Facts                             # noqa: E402
@@ -37,22 +27,70 @@ from tpwaits.facts import Facts                             # noqa: E402
 PID = machine.WAITS_PID
 HEAP, K32, QUEUE_MEM, PLACE = machine.HEAP, machine.K32, machine.QUEUE_MEM, machine.PLACE
 TIMER_RECORDS, BEHIND_RECORD = machine.TIMER_RECORDS, machine.BEHIND_RECORD
-rows_of = test_plugin.rows_of
+rows_of = made.rows_of
 
 
-def both(described):
-    """{"plugin": records, "own": records} for one description."""
+def standalone_runs(described):
+    """{"standalone": records} for one synthetic machine description."""
     with tempfile.TemporaryDirectory() as folder:
-        return {"plugin": machine.run_plugin(described), "own": machine.run_own(described, folder)}
+        return {"standalone": machine.run_own(described, folder)}
 
 
-class BothReaders(unittest.TestCase):
+class StandaloneReader(unittest.TestCase):
 
     def each(self, described):
-        """Yields (reader, records) for each reader, each inside a subtest named by the reader."""
-        for reader, records in both(described).items():
+        """Yield the standalone reader's records inside a named subtest."""
+        for reader, records in standalone_runs(described).items():
             with self.subTest(reader=reader):
                 yield reader, records
+
+
+class ReaderBridge(unittest.TestCase):
+    """The direct collector fixture and the shipped raw/ELF reader describe the same synthetic machine."""
+
+    CASES = ({}, {"timer": True}, {"spare": "mid_page"}, {"spare": "page_end"}, {"zero_packet": 3},
+             {"cookie": None}, {"waits": 2, "timer": True, "spare": "page_start"}, {"zero_record": 2})
+
+    @staticmethod
+    def without(record, *names):
+        return {key: value for key, value in record.items() if key not in names}
+
+    def test_direct_facts_match_the_shipped_reader_for_raw_and_elf_captures(self):
+        """Only fixture-construction details differ: symbol-file metadata, record address and VAD order."""
+        for options in self.CASES:
+            kernel, user, process = made.capture(**options)
+            direct = made.run_reader(kernel, user, [process])[1]
+            described = machine.waits_scene(**options)
+            for form in ("raw", "elf"):
+                with self.subTest(options=options, form=form), tempfile.TemporaryDirectory() as folder:
+                    shipped = machine.run_own(described, folder, form=form)
+                    kinds = {record["kind"] for record in direct + shipped}
+                    for kind in sorted(kinds - {"meta", "proc", "vad"}):
+                        self.assertEqual([record for record in direct if record["kind"] == kind],
+                                         [record for record in shipped if record["kind"] == kind], kind)
+
+                    direct_processes = [self.without(record, "eprocess") for record in direct
+                                        if record["kind"] == "proc"]
+                    shipped_processes = [self.without(record, "eprocess") for record in shipped
+                                         if record["kind"] == "proc"]
+                    self.assertEqual(direct_processes, shipped_processes)
+
+                    def regions(records):
+                        return sorted((record for record in records if record["kind"] == "vad"),
+                                      key=lambda record: int(record["start"], 0))
+                    self.assertEqual(regions(direct), regions(shipped))
+
+                    def comparable_meta(record):
+                        kept = self.without(record, "layer_address_mask", "types_known")
+                        kept["build"] = self.without(kept["build"], "pdb_age", "pe_version_string")
+                        return kept
+                    self.assertEqual(comparable_meta(direct[0]), comparable_meta(shipped[0]))
+                    self.assertEqual((direct[0]["layer_address_mask"], shipped[0]["layer_address_mask"]),
+                                     ("0x0", "0xffffffffffff"))
+                    self.assertEqual((direct[0]["types_known"], shipped[0]["types_known"]), (4, 46))
+                    self.assertEqual((direct[0]["build"]["pdb_age"], shipped[0]["build"]["pdb_age"]), (3, 1))
+                    self.assertEqual((direct[0]["build"]["pe_version_string"],
+                                      shipped[0]["build"]["pe_version_string"]), ("10.0.99999.1", None))
 
 
 def twin_of(program, pid, **changes):
@@ -64,9 +102,50 @@ def twin_of(program, pid, **changes):
     return machine.Program(pid, program.name, **options)
 
 
-# ---- tests/test_plugin.py, class TimerQueues ----------------------------------------------------------------
+class CollectorBoundaries(unittest.TestCase):
+    def test_only_zeros_on_a_page_with_a_nonzero_header_are_shown_as_read(self):
+        layer, body = made.Layer(), 0xD8812C000430
+        memory = made._Memory(layer, "synthetic")
+        layer.put(body - 0x30, bytes([0] * 0x18 + [38] + [0] * 0x17) + bytes(0x100))
+        self.assertEqual(collect.zeros_shown_read(memory, body, 0x100, 0x30), 0x100)
+        self.assertEqual(collect.zeros_shown_read(memory, body, 0xC00, 0x30), 0xBD0)  # only to the page's end
+        self.assertEqual(collect.zeros_shown_read(made._Memory(made.Layer(), "empty"), body, 0x100, 0x30), 0)
 
-class TimerQueues(BothReaders):
+        layer.put(body - 0x30, bytes(0x130))
+        self.assertEqual(collect.zeros_shown_read(memory, body, 0x100, 0x30), 0)
+
+        # Only the part of the header on the body's own page counts. Here that part is the last 0x10 bytes.
+        body = 0xD8812C003010
+        layer.put(body - 0x30, bytes([0] * 0x18 + [38] + [0] * 0x17) + bytes(0x100))
+        self.assertEqual(collect.zeros_shown_read(memory, body, 0x100, 0x30), 0)       # type byte a page back
+        layer.put(body - 0x30, bytes([0] * 0x28 + [7] + [0] * 0x7) + bytes(0x100))
+        self.assertEqual(collect.zeros_shown_read(memory, body, 0x100, 0x30), 0x100)
+        self.assertEqual(collect.zeros_shown_read(memory, 0xD8812C004000, 0x100, 0x30), 0)
+
+    def test_a_wait_list_longer_than_the_limit_stops_at_the_limit(self):
+        """The limit is 4096 wait blocks. A list of 4097 distinct blocks is cut there, and says so."""
+        kernel, user, proc = made.capture()
+        made.add_object(kernel, made.LONG_EVENT_SLOT, made.LONG_EVENT, 18)
+        blocks = [made.LONG_BLOCKS + 0x30 * index for index in range(4097)]
+        head = made.LONG_EVENT + 0x30 + 0x8
+        body = bytearray(kernel.blobs[made.LONG_EVENT])
+        struct.pack_into("<QQ", body, 0x30 + 0x8, blocks[0] | made.HIGH, blocks[-1] | made.HIGH)
+        kernel.put(made.LONG_EVENT, body)
+        chain = bytearray(0x30 * len(blocks))
+        for index, block in enumerate(blocks):
+            following = blocks[index + 1] if index + 1 < len(blocks) else head
+            struct.pack_into("<Q", chain, block - made.LONG_BLOCKS, following | made.HIGH)
+        kernel.put(made.LONG_BLOCKS, chain)
+
+        records = made.run_reader(kernel, user, [proc])[1]
+        walked = next(record for record in records
+                      if record["kind"] == "object" and record["obj"] == hex(made.LONG_EVENT + 0x30))
+        self.assertEqual((len(walked["wait_list"]), walked["wait_list_error"]), (4096, "loop_or_limit"))
+
+
+# ---- timer queues -------------------------------------------------------------------------------------------
+
+class TimerQueues(StandaloneReader):
 
     def scene(self, damage=None, **options):
         """capture(timer=True) with timer_queue(**options); damage(memory) may change the queue's memory first."""
@@ -100,7 +179,7 @@ class TimerQueues(BothReaders):
             self.assertEqual(struct.unpack_from("<QQ", behind[hex(BEHIND_RECORD)], 0x20), (K32 + 0x7000, 0x5EED))
 
     def test_the_timers_get_rows_and_the_waits_keep_theirs(self):
-        plain = both(machine.waits_scene(timer=True))
+        plain = standalone_runs(machine.waits_scene(timer=True))
         for reader, records in self.each(self.scene()):
             rows = rows_of(records)
             timers = {r["action"]["record"]: r for r in rows if r["kind"] == "timer"}
@@ -170,7 +249,7 @@ class TimerQueues(BothReaders):
             struct.pack_into("<Q", memory, TIMER_RECORDS[2] + 0x120 + 8 - QUEUE_MEM, 0xBAD0)     # in both heaps
         keep, collect.DOUBTFUL_KEEP = collect.DOUBTFUL_KEEP, 2
         try:
-            found = both(self.scene(damage))
+            found = standalone_runs(self.scene(damage))
         finally:
             collect.DOUBTFUL_KEEP = keep
         for reader, records in found.items():
@@ -206,9 +285,9 @@ class TimerQueues(BothReaders):
             self.assertEqual(len([r for r in records if r["kind"] == "behind" and r["addr"] == hex(BEHIND_RECORD)]), 1)
 
 
-# ---- tests/test_plugin.py, class Exports ----------------------------------------------------------------------
+# ---- exported functions --------------------------------------------------------------------------------------
 
-class Exports(BothReaders):
+class Exports(StandaloneReader):
     """The callbacks of the made-up capture lie in kernel32.dll at +0x1000, +0x1010, ... one per wait."""
 
     def scene(self, exports=(("FirstFunction", 0x1000), ("SecondFunction", 0x1010), ("Later", 0x1200)),
@@ -288,7 +367,7 @@ class Exports(BothReaders):
             **first.files, K32: machine.ProgramFile((("FirstFunction", 0x1000),))}))
         limit, collect.EXPORT_TRIES = collect.EXPORT_TRIES, 1
         try:
-            found = both(described)
+            found = standalone_runs(described)
         finally:
             collect.EXPORT_TRIES = limit
         for reader, records in found.items():
@@ -361,7 +440,7 @@ class Exports(BothReaders):
     def test_a_name_is_read_up_to_128_bytes_and_one_longer_is_dropped(self):
         """A name of 127 letters ends inside the 128 bytes read, so it is kept. One of 128 letters does not end
         there, so it is no name; the place it names gets the nearest kept name before it."""
-        for _, records in self.each(self.scene(exports=test_plugin.LONG_NAME_EXPORTS, forwarders=())):
+        for _, records in self.each(self.scene(exports=made.LONG_NAME_EXPORTS, forwarders=())):
             named = self.named(records)
             self.assertEqual(named[("kernel32.dll", "0x1000")]["exact"], ["L" * 127])
             self.assertEqual((named[("kernel32.dll", "0x1010")]["exact"], named[("kernel32.dll", "0x1010")]["before"]),
@@ -372,7 +451,7 @@ class Exports(BothReaders):
         (and are not in the capture). One more is an absurd count."""
         for count, why in ((65536, "part of its list of exported functions is not in the capture"),
                            (65537, "its list of exported functions claims an absurd number of functions")):
-            for _, records in self.each(self.scene(damage=test_plugin.export_count(count))):
+            for _, records in self.each(self.scene(damage=made.export_count(count))):
                 self.assertEqual([r["why"] for r in records if r["kind"] == "exports_not_read"], [why], count)
 
     def test_a_32_bit_file_is_read_too(self):
@@ -394,9 +473,9 @@ class Exports(BothReaders):
                                                                                      "kernel32.dll!SecondFunction": 1}})
 
 
-# ---- tests/test_signals.py, class TheReader -------------------------------------------------------------------
+# ---- saved-state signals --------------------------------------------------------------------------------------
 
-class TheReader(BothReaders):
+class TheReader(StandaloneReader):
 
     def test_each_state_behind_an_argument_leaves_one_line(self):
         for _, records in self.each(machine.signals_scene()):

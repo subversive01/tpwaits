@@ -1,7 +1,7 @@
 """tpwaits.facts -- read and check a facts file. Standard library only.
 
 WHAT A FACTS FILE IS
-    The reader (the Volatility plugin) looks at a memory capture and writes down raw facts: which program
+    The reader looks at a memory capture and writes down raw facts: which program
     holds which handle, which wait blocks sit on which object's wait list, the bytes of each wait packet,
     and small windows of program memory. It decides nothing. The judge then works from this file alone and
     never touches the capture. The file is "JSON lines": one JSON object per line, each with a "kind".
@@ -20,7 +20,7 @@ TWO FORMATS
 WHY SOME METHODS LOOK OLD-FASHIONED
     The judge in judge.py is the frozen research logic, kept line for line. It calls kp, kwords, uread,
     uword, region, listed_blocks and build_key. Those keep r3's exact behaviour here, so the frozen logic
-    gives the same answers on either format. tests/test_differential.py holds them to the frozen tool.
+    gives the same answers on either format. The golden fixtures and judge tests hold those answers stable.
 """
 import bisect
 import heapq
@@ -30,9 +30,9 @@ import struct
 from collections import Counter, defaultdict
 
 # A 64-bit value at or above this is a kernel pointer as memory holds it, with its top 16 bits set
-# (0xffffd881...). Volatility reports object addresses without those bits (0xd881...). Comparing the two
-# spellings was the first bug the research tool ever had, so every kernel pointer is brought to the short
-# form before it is compared.
+# (0xffffd881...). Facts record object addresses without those bits (0xd881...). Comparing the two spellings
+# was the first bug the research tool ever had, so every kernel pointer is brought to the short form before
+# it is compared.
 KERNEL_FLOOR = 0xFFFF800000000000
 
 SYSTEM_PID = 4          # Windows' own kernel program is always program number 4
@@ -360,7 +360,7 @@ LINE_SHAPES = {
     "packet_error": {"obj": required(HEX)},
 }
 # The parts of the meta line's "build" and "ntdll" that are read as numbers (Facts.identity, with int()). The
-# Volatility-side readers keep such a part as text when it comes to them as text, so its digits are taken too.
+# Historical facts can keep such a part as text, so its digits are taken too.
 IDENTITY_NUMBERS = ("pdb_age",)
 _DIGITS = re.compile(r"\A[0-9]+\Z")
 # The wait block's fields the judge reads: 8-byte words, and single bytes (judge.block_at).
@@ -427,8 +427,8 @@ def wait_block_fits(kwb):
 class Facts:
     """Everything a facts file says, indexed for the judge.
 
-    Give it a path, or records already in memory (the plugin does that: it runs reader and judge in one
-    command). Format 3 is refused unless allow_format_3 is set, which only the lab does.
+    Give it a path, or records already in memory (the run command reads and judges in one process). Format 3
+    is refused unless allow_format_3 is set, which only the lab does.
     """
 
     def __init__(self, path=None, records=None, allow_format_3=False):
@@ -686,7 +686,7 @@ class Facts:
     # ---- the frozen judge's view (r3's behaviour, kept exactly) ----------------------------------------
 
     def kp(self, value):
-        """A kernel pointer in the short form Volatility uses for object addresses; anything else unchanged."""
+        """A kernel pointer in the short form facts use for object addresses; anything else unchanged."""
         return value & self.mask if value is not None and value >= KERNEL_FLOOR else value
 
     def kwords(self, data):
@@ -768,9 +768,9 @@ class Facts:
         "file"                 inside a mapped file; the path is given, and how far into the file's
                                mapping the address lies ("offset")
         "private_no_file"      inside private memory with no file behind it
-        "mapped_no_file_name"  inside a shared mapping for which no file name was obtained. Volatility
-                               gives the same answer for "there is no file" and "the name could not be
-                               read", so the tool does not claim to know which
+        "mapped_no_file_name"  inside a shared mapping for which no file name was obtained. The capture facts
+                               do not distinguish "there is no file" from "the name could not be read", so
+                               the tool does not claim to know which
         "not_listed"           inside no region the reader listed
         "not_read"             the program's regions were not read, or their list was cut short
         """
@@ -829,8 +829,8 @@ class Facts:
 
         When several lines hold it, the NARROWEST answers (the smallest end minus start), and a tie goes to the
         line listed first. With lines that do not overlap, which is all a healthy capture gives, that is the
-        one line that holds it, as before. Why: a facts file made on a running machine (by the plugin, or by
-        the own reader before it set damaged records aside) can hold a bogus giant line listed before the true
+        one line that holds it, as before. Why: an older facts file made on a running machine can hold a bogus
+        giant line listed before the true
         lines inside it; the first line that holds an address would then be the giant one. That happened on
         the first real capture of a running machine the own reader read: one line far longer than the whole
         user half held many true regions.

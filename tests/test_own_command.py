@@ -29,9 +29,6 @@ WHAT IS TESTED
       kernel image does not hold the fetch back (rule A81);
     - the default symbols folder lies in the home folder, worked out when the command runs (every test here
       points HOME at a folder of its own: the real home folder is never touched);
-    - --reader volatility still builds the plugin's command as before;
-    - an option of the reader not in use stops the run with one line and exit code 2.
-
 NO NETWORK
     The real fetch is never run. For the whole file, socket.socket and every other way the standard library
     opens a connection or looks a name up are replaced by ones that raise, and Python's audit events for
@@ -229,7 +226,7 @@ class Command(unittest.TestCase):
         return sorted(os.path.relpath(os.path.join(top, name), folder)
                       for top, folders, files in os.walk(folder) for name in folders + files)
 
-    # ---- the own reader is the default ---------------------------------------------------------------------
+    # ---- the standalone reader -----------------------------------------------------------------------------
 
     def test_facts_and_findings_are_written_raw_and_elf_and_name_the_one_handle_walk(self):
         for form in ("raw", "elf"):
@@ -252,9 +249,8 @@ class Command(unittest.TestCase):
                                               "reader file: " + os.path.join(self.out, READER)])
                 self.assertNotIn("fetched", out)
 
-    def test_the_reader_is_named_own_by_default_and_volatility_is_not_run(self):
-        with mock.patch.object(cli.subprocess, "run", side_effect=AssertionError("Volatility was run")):
-            code, _, err = self.tpwaits(self.capture(), "--symbols", self.symbols, "--out-dir", self.out)
+    def test_the_standalone_reader_is_the_run_command(self):
+        code, _, err = self.tpwaits(self.capture(), "--symbols", self.symbols, "--out-dir", self.out)
         self.assertEqual(err, "")
         self.assertIn(code, (0, 3))
         self.assertEqual(sorted(os.listdir(self.out)), [FINDINGS, READER])
@@ -792,55 +788,6 @@ class Command(unittest.TestCase):
         self.assertEqual(err, "")
         self.assertEqual(server.asked, [])
         self.assertNotIn("fetched", out)
-
-    # ---- the Volatility reader, and the options of each reader ----------------------------------------------------
-
-    def test_reader_volatility_builds_the_plugins_command_as_before(self):
-        # The stand-in for subprocess.run writes the findings the plugin would write, so the run goes to its end.
-        findings = report.build(Facts(os.path.join(HERE, "golden", "default.jsonl")))["findings"]
-        ran = []
-
-        def plugin_run(command, **options):
-            ran.append(command)
-            report.write(os.path.join(self.out, FINDINGS), findings)
-            return mock.Mock(returncode=0, stdout="", stderr="")
-        with mock.patch.object(cli.subprocess, "run", plugin_run):
-            code, out, err = self.tpwaits(self.capture(), "--reader", "volatility", "--vol", sys.executable,
-                                          "--out-dir", self.out, "--offline", "--dump-facts", "--taken", "paused")
-        self.assertEqual(err, "")
-        self.assertEqual(ran, [[sys.executable, "--offline", "-q", "-p", cli.PLUGIN_DIR, "-f", self.capture(),
-                                "-o", self.out, cli.PLUGIN_NAME, "--taken", "paused", "--dump-facts"]])
-        self.assertEqual(code, report.exit_code(findings))
-        self.assertTrue(out.endswith("\nfindings file: %s\n" % os.path.join(self.out, FINDINGS)), out)
-        self.assertNotIn("handle_walk", findings[0])
-        self.assertNotIn("HANDLES", out)
-
-    def test_a_volatility_run_that_writes_nothing_leaves_no_folder_behind(self):
-        # The one folder rule: a run that stops before anything is written leaves nothing behind. The folder
-        # Volatility was given is removed again when the run made it and it is still empty; a folder that was
-        # there before is kept.
-        with mock.patch.object(cli.subprocess, "run", return_value=mock.Mock(returncode=1, stdout="", stderr="")):
-            self.assertStopped(self.tpwaits(self.capture(), "--reader", "volatility", "--vol", sys.executable,
-                                            "--out-dir", self.out), "without writing findings")
-            self.assertFalse(os.path.lexists(self.out))
-            os.makedirs(self.out)
-            self.assertStopped(self.tpwaits(self.capture(), "--reader", "volatility", "--vol", sys.executable,
-                                            "--out-dir", self.out), "without writing findings")
-            self.assertEqual(os.listdir(self.out), [])
-
-    def test_an_option_of_the_reader_not_in_use_is_refused(self):
-        cases = [(("--vol", "vol"), "--vol"), (("--offline",), "--offline"),
-                 (("--reader", "volatility", "--symbols", self.symbols), "--symbols"),
-                 (("--reader", "volatility", "--fetch-symbols"), "--fetch-symbols"),
-                 (("--reader", "volatility", "--page-policy", "VALID_ONLY"), "--page-policy"),
-                 (("--reader", "own", "--vol", "vol"), "--vol")]
-        with mock.patch.object(cli.subprocess, "run", side_effect=AssertionError("Volatility was run")):
-            for options, flag in cases:
-                with self.subTest(options=options):
-                    line = self.assertStopped(self.tpwaits(self.capture(), "--out-dir", self.out, *options), flag)
-                    self.assertIn("is an option of", line)
-                    self.assertFalse(os.path.exists(self.out))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -3,9 +3,8 @@
     tpwaits run CAPTURE [--symbols DIR] [--fetch-symbols] [--out-dir OUTDIR] [--taken paused|running|not_known]
                         [--dump-facts] [--page-policy NAME]
 
-    The own reader is what "tpwaits run" uses unless it is given --reader volatility (the owner's decision,
-    2026-11-30: design/OWN-READER.md, rules A51 and A52). tpwaits/cli.py parses that command and calls run()
-    here. The lab's orders use a second way in, built on the same steps:
+    The standalone reader is what "tpwaits run" uses. tpwaits/cli.py parses that command and calls run()
+    here. The lab's orders use a second entry point built on the same steps:
 
     python3 -E -s -m tpwaits.own CAPTURE --symbols DIR -o OUTDIR [--taken ...] [--dump-facts] [--page-policy NAME]
                                          [--fetch-symbols]
@@ -19,7 +18,7 @@ WHAT A RUN DOES (run)
     Opens the capture (a raw image or a QEMU ELF core file), finds the kernel and its symbol file in the
     symbols folder (laid out as a symbol server lays one out: ntkrnlmp.pdb/<GUID><AGE>/ntkrnlmp.pdb), reads
     the facts through the shared collection logic over OwnSource, and writes into the output folder:
-      tpwaits-findings.jsonl   the judge's findings, written exactly as the Volatility plugin writes them
+      tpwaits-findings.jsonl   the judge's findings
       tpwaits-facts.jsonl      the facts, only with --dump-facts (they hold small pieces of program memory)
       tpwaits-reader.txt       how the kernel was found, how the list of programs and the type table ended,
                                the page policies, how many reads the capture file refused while the kernel
@@ -29,8 +28,8 @@ WHAT A RUN DOES (run)
                                symbol file's identity, seconds. Never memory contents, never a program's or
                                an object's name.
     Judging the facts and writing both files is tpwaits/collect.py's judge_and_save, the one owner of that
-    step for every way in (A24). The screen then shows what the plugin's run shows (the findings, then the
-    findings file's path), and the path of tpwaits-reader.txt.
+    step for every way in (A24). The screen then shows the findings, the findings file's path, and the path
+    of tpwaits-reader.txt.
 
 THE SYMBOL FILE, AND THE ONE NETWORK CONNECTION
     Without --symbols the folder is SYMBOLS_HOME in the user's home folder, worked out when the command runs
@@ -79,9 +78,7 @@ from ..facts import FactsError
 from . import capture, kernel, paging, symstore
 from .source import OwnSource
 
-# The same two names as the Volatility plugin's (tpwaits/volplugin/tpwaits_plugin.py, FINDINGS_FILE and
-# FACTS_FILE). That file imports Volatility and cannot be imported here; tests/test_own_main.py holds the
-# names equal.
+# Stable public output names. tests/test_own_main.py pins them.
 FINDINGS_FILE, FACTS_FILE = "tpwaits-findings.jsonl", "tpwaits-facts.jsonl"
 READER_FILE = "tpwaits-reader.txt"
 POLICIES = {"VALID_ONLY": paging.VALID_ONLY, "WITH_TRANSITION": paging.WITH_TRANSITION,
@@ -211,8 +208,8 @@ def run(args, show, make_symbols_folder=False):
 
     args  capture, symbols (a folder), out_dir, taken, dump_facts, page_policy (a name or None) and
           fetch_symbols, as tpwaits/cli.py's "run" gives them. The caller has already checked that out_dir is
-          empty or does not exist (one rule for both readers, in tpwaits/cli.py).
-    show  show(findings) prints the findings: tpwaits/cli.py's print_findings, the plugin's way.
+          empty or does not exist (tpwaits/cli.py).
+    show  show(findings) prints the findings with tpwaits/cli.py's print_findings.
     make_symbols_folder  True when args.symbols is the default folder: a fetch may then make it. A folder the
           user named is never made, in case its name is mistyped (as symstore.fetch() says).
     Every stop the run plans for is one line on standard error and COULD_NOT_RUN."""
@@ -307,7 +304,7 @@ def _run(args, show, make_symbols_folder):
         _writing(_write_text, paths[READER_FILE], _reader_text(args, physical, found, source, records, findings,
                                                                fetched, while_sought,
                                                                (started, kernel_found, read, time.monotonic())))
-    # The end of the screen, as the plugin's run ends (tpwaits/cli.py), and the reader's own account.
+    # The end of the screen: the findings, then the reader's own account.
     show(findings)
     # The counts stay readable after the file is closed. Only the reads after the kernel was found count here.
     past = physical.reads_past_the_end - while_sought[1]
@@ -503,8 +500,10 @@ def _writing(step, *args, **kwargs):
 
 
 def _saver(path):
-    """save(records): the records as JSON lines, one record at a time, as the plugin's _save writes them, into
-    a new file at `path` (a file that exists is refused)."""
+    """save(records): write JSON lines one record at a time into a new file at `path`.
+
+    A file that already exists is refused.
+    """
     def save(records):
         with open(path, "xb") as out:
             for record in records:
@@ -583,7 +582,7 @@ def main(argv=None):
     # Imported here, not at the top: tpwaits/cli.py imports this module when it is loaded.
     from .. import cli
     parser = argparse.ArgumentParser(prog="python3 -E -s -m tpwaits.own",
-                                     description="The tool's own reader of a memory capture (no Volatility): "
+                                     description="The tool's standalone reader of a memory capture: "
                                                  "the steps of 'tpwaits run', in the form the lab's orders use.")
     parser.add_argument("capture", help="a raw memory image or a QEMU ELF core file")
     parser.add_argument("--symbols", required=True, metavar="DIR",

@@ -148,9 +148,7 @@ class KernelNotFound(Exception):
                   bases and no kernel image; the probes of the first megabyte for a processor start block go
                   through no base and are not in it. 0 for every other stop.
 
-    The build plan names ReaderStop for this. ReaderStop lives in the Volatility plugin today, which this
-    package must not import (the plugin imports Volatility), and it moves out in another slice. A later
-    slice ties the two together, by making this a ReaderStop or by catching both."""
+    KernelNotFound remains distinct from ReaderStop so the command can word how far kernel discovery got."""
 
     def __init__(self, reason, missing=(), images_found=False, hinted_image=None, kind=None,
                  reads_past_the_end=0):

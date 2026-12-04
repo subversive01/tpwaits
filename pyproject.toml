@@ -1,23 +1,22 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "tpwaits"
-version = "0.10.0"
+version = "0.10.1"
 description = "Lists armed Windows thread-pool waits from a memory capture. Read-only."
 readme = "USING.md"
 requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 dependencies = []
-
-[project.optional-dependencies]
-capture = ["volatility3>=2.26"]
 
 [project.scripts]
 tpwaits = "tpwaits.cli:main"
 
 [tool.setuptools]
-packages = ["tpwaits", "tpwaits.own"]
+packages = ["tpwaits", "tpwaits.layouts", "tpwaits.own"]
 
 [tool.setuptools.package-data]
-tpwaits = ["layouts/*.json", "volplugin/*.py"]
+"tpwaits.layouts" = ["*.json"]

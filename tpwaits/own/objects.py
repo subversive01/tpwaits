@@ -12,8 +12,8 @@ WHY IT EXISTS
     The handle facts name each object's type, and the types are known only through the kernel's own table.
     From Windows 10 on, the type number in an object's header is stored mixed with a per-boot cookie, so the
     cookie is needed to read it (tpwaits/handletable.py decodes it). Some objects carry a name, which the
-    facts write beside the handle. The Volatility plugin takes all three from Volatility; the own reader
-    reads them here (design/OWN-READER.md, section 3; design/OWN-READER-MAPS.md, item D8).
+    facts write beside the handle. The standalone reader reads all three here (design/OWN-READER.md,
+    section 3; design/OWN-READER-MAPS.md, item D8).
 
 WHAT IS NOT KNOWN, AND WHAT THE LAB SHOWED
     How Volatility decodes a text (its length limits, an odd length, bad UTF-16) and which slots of the type

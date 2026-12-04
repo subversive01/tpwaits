@@ -692,8 +692,8 @@ def build(facts, known=None, explicit=None, min_waits=layouts.MIN_WAITS, ratio=l
               "functions_named": _functions_named(facts, rows),
               # The capture's own clocks, as the reader found them (100-nanosecond units; None if not read).
               "capture_clocks": {"since_start": facts.meta.get("interrupt_time"), "wall_clock": facts.meta.get("system_time")}}
-    # The own reader's one handle walk, named where a person reads (rule A53: the owner's "Yes, and name it").
-    # Only for its exact text: the plugin's findings stay the same bytes as before, with no such key.
+    # The standalone reader's one handle walk, named where a person reads (rule A53). Only its exact source
+    # text gains the key, so historical facts made with a second walk keep their established shape.
     if facts.meta.get("handle_source") == OWN_HANDLE_SOURCE:
         header["handle_walk"] = ONE_HANDLE_WALK
 
@@ -738,8 +738,7 @@ def write(path, records):
 def table(findings):
     """Rows for a screen table: a line per program (level 0) and its findings under it (level 1).
 
-    Every row is (pid, name, status, reason, trigger, callback, detail): one int and six strings, which is
-    what the Volatility plugin's table declares.
+    Every row is (pid, name, status, reason, trigger, callback, detail): one int and six strings.
     """
     for record in findings:
         if record["record"] == "process":

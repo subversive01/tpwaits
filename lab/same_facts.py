@@ -13,7 +13,7 @@ WHAT COUNTS AS THE SAME
                        file must hold none of them.
     --may-grow K1,K2   kinds of which the new reader may write more. They are left out of both files for the
                        comparison below, and every such line of the old file must still be in the new one.
-    --changed K1,K2    kinds of line both readers write and the new one writes differently on purpose. They
+    --changed K1,K2    kinds of line both fact streams hold and the new one writes differently on purpose. They
                        are left out of both files, and only counted.
     --new-meta F1,F2   fields of the first line that only the new reader writes. The reader's version always
                        may differ.

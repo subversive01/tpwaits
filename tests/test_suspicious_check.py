@@ -77,6 +77,10 @@ class Check(unittest.TestCase):
     def setUp(self):
         self.new = copy.deepcopy(made.FINDINGS)
         self.old = as_kit_v11(self.new)
+        # This class exercises both historical first-line forms explicitly. The current standalone fixture
+        # already carries handle_walk, so start each side without it and add it only in with_walk().
+        self.new[0].pop(check.HANDLE_WALK_KEY, None)
+        self.old[0].pop(check.HANDLE_WALK_KEY, None)
 
     def run_main(self, *argv):
         """(exit code, what was printed, what was said on the error output) of the command."""
@@ -884,6 +888,10 @@ class TheOwnReadersFirstLine(unittest.TestCase):
     def setUp(self):
         self.new = copy.deepcopy(made.FINDINGS)
         self.old = as_kit_v11(self.new)
+        # Exercise both historical header forms explicitly. The current standalone fixture already carries
+        # handle_walk, so remove it here and add it only in the cases that are meant to have it.
+        self.new[0].pop(check.HANDLE_WALK_KEY, None)
+        self.old[0].pop(check.HANDLE_WALK_KEY, None)
 
     def with_walk(self, records, value=check.HANDLE_WALK_TEXT):
         records = copy.deepcopy(records)
@@ -900,7 +908,9 @@ class TheOwnReadersFirstLine(unittest.TestCase):
         # The lab's script runs alone and cannot import the tool, so it keeps copies; this ties them. The key is
         # found the way report.py writes it, not written out: the one key the first line gains when the facts
         # are the own reader's, whose value is ONE_HANDLE_WALK.
-        plugin = report.build(Facts(records=made.build()))["findings"][0]
+        historical = made.build()
+        historical[0] = dict(historical[0], handle_source="raw table walk, Volatility walk as cross-check")
+        plugin = report.build(Facts(records=historical))["findings"][0]
         records = made.build()
         records[0] = dict(records[0], handle_source=OWN_HANDLE_SOURCE)
         own = report.build(Facts(records=records))["findings"][0]

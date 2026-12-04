@@ -803,9 +803,9 @@ def real_path(folder_name):
     return None
 
 
-# What the plugin wrote as meta.offsets in the lab, on every one of 29 captures of these two builds (16 of
-# Server 2022, 13 of Server 2025; order a25, lab/facts_survey.py, 2026-11-30). The numbers came back from the
-# lab as text; nothing here was worked out by the tool's own reader. The two builds share one layout.
+# What historical lab facts held as meta.offsets on every one of 29 captures of these two builds (16 of
+# Server 2022, 13 of Server 2025; order a25, 2026-11-30). The numbers came back from the lab as text; nothing
+# here was worked out by the standalone reader. The two builds share one layout.
 LAB_OFFSETS = {
     "_KWAIT_BLOCK": {"BlockState": 17, "NotificationQueue": 24, "Object": 32, "WaitKey": 18, "WaitListEntry": 0,
                      "WaitType": 16, "size": 48, "source": "symbols"},

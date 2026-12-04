@@ -15,7 +15,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _worlds import LAYOUTS, as_format_4, big_world, frozen, made_up, read, with_end
+from _worlds import LAYOUTS, as_format_4, big_world, made_up, read, with_end
 
 from tpwaits import layout as layouts
 from tpwaits.facts import Facts
@@ -53,13 +53,6 @@ class HandlePositions(Base):
             self.assertEqual(info["evidence"], "derived_from_this_capture", (label, info["notes"]))
             self.assertEqual(only(info["numbers"]), only(expected(L)), label)
             self.assertTrue(info["fit"]["passes"])
-
-    def test_they_equal_what_the_lab_tool_learns_with_an_answer_key(self):
-        for label, L in LAYOUTS.items():
-            path, truth = made_up.world_a(L).write(self.tmp.name, "cal" + label)
-            profile = frozen.calibrate(frozen.Facts(path), frozen.load_truth(truth))
-            _, info = layouts.choose(facts_of(big_world(L), self.tmp.name, "big" + label), known=[])
-            self.assertEqual(only(info["numbers"]), only(layouts.numbers(profile)), label)
 
     def test_every_wrong_number_fails_the_fit_test(self):
         for label, L in LAYOUTS.items():

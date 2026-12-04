@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs every test file, each in its own process, and says how it went. Run: python3 -I tests/run.py
 
-Made-up data only. No capture and no Volatility are needed. The frozen research tool's own tests are run too.
+Made-up data only. No capture or external framework is needed.
 """
 import os
 import re
@@ -11,7 +11,6 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = sorted(os.path.join("tests", name) for name in os.listdir(os.path.join(ROOT, "tests"))
                if name.startswith("test_") and name.endswith(".py"))
-FILES += ["extractor/test_wdt_core.py", "extractor/test_wdtfacts.py"]
 
 
 def main():

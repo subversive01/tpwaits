@@ -7,32 +7,31 @@ WHAT IT IS
     I/O. The classes only state the contract: a reader gives objects with these methods.
 
 WHY IT EXISTS
-    The tool has two readers of a capture: the Volatility plugin and its own reader (tpwaits/own/). The logic
-    that decides what is read and what is written (tpwaits/collect.py) must not care which one feeds it. So
-    both readers speak this contract, and "not in the capture" means one thing for both. See
-    design/OWN-READER.md, sections 3 and 9.
+    The shipped reader (tpwaits/own/) is kept separate from the logic that decides what is read and written
+    (tpwaits/collect.py). This contract makes that boundary explicit, gives tests a small surface to exercise,
+    and makes "not in the capture" mean one thing throughout the tool. See design/OWN-READER.md, sections 3
+    and 9.
 
 HOW A FAILURE LOOKS
     Each method says what it may raise, because tpwaits/collect.py turns a failure into a facts line, and
-    which line depends on where the failure happened. The contract follows the plugin's guarded groups
-    exactly (plan A18): each group the plugin read inside one try is one method here (a program's number,
+    which line depends on where the failure happened. The contract preserves the established guarded groups
+    (plan A18): each group read inside one try is one method here (a program's number,
     name and handle-table pointer: Process.basics), or a few methods that collect.py calls inside one try (a
     region's start, end, file name and private flag). Either way a failure of any part of a group gives the
-    same line it gave before. Opening a program's memory is the one place the guard is wider than the
-    plugin's; tpwaits/collect.py says how, at its top.
+    same line it gave before. tpwaits/collect.py records the history of the boundary and its one wider guard.
 
-THE TWO TEXTS ABOUT THE HANDLE WALK (design/OWN-READER.md, rule A53)
-    The own reader walks each handle table once and has no second walk to check it against; the owner's
+THE TEXTS ABOUT THE HANDLE WALK (design/OWN-READER.md, rule A53)
+    The reader walks each handle table once and has no second walk to check it against; the owner's
     answer (2026-11-30) is that it may still say "complete", and must name it. The text it writes in the
     facts (meta.handle_source) and the text the findings' first line then carries (the key "handle_walk")
-    live here, in the contract, so that the own reader (tpwaits/own/source.py) and the judge's side
+    live here, in the contract, so that the reader (tpwaits/own/source.py) and the judge's side
     (tpwaits/report.py) both import them and neither imports the other.
 """
 
 # meta.handle_source as the own reader writes it: one walk of each handle table, no second walk.
 OWN_HANDLE_SOURCE = "raw table walk, no second walk"
 # The value of "handle_walk" in the findings' first line, given only when meta.handle_source is
-# OWN_HANDLE_SOURCE. The Volatility plugin has a second walk, so its findings carry no such key.
+# OWN_HANDLE_SOURCE. Historical facts made with a second walk do not carry this key.
 ONE_HANDLE_WALK = "one handle walk, no second walk to check it against"
 
 
@@ -131,8 +130,7 @@ class Process:
 
         The collection logic does not ask a program that exited() for it (rule A109): such a program has no
         handle table. So a null pointer reaches this method only when the record does not show the other two
-        signs of an ended program. The own reader's error text then says what was and was not shown; the
-        plugin's is the repr of the error Volatility gave."""
+        signs of an ended program. The reader's error text then says what was and was not shown."""
         raise NotImplementedError("a reader of a capture must give its own table_code()")
 
     def second_handle_walk(self, type_map, cookie):

@@ -14,7 +14,7 @@ This uses bundled synthetic data and prints the findings. The same findings are 
 
 ## Read a memory capture
 
-The default reader accepts a raw physical memory image or a QEMU ELF core file. It opens the capture in read-only mode and uses the matching Windows kernel PDB.
+The standalone reader accepts a raw physical memory image or a QEMU ELF core file. It opens the capture in read-only mode and uses the matching Windows kernel PDB.
 
 ```bash
 python3 -m tpwaits run capture.raw --taken paused --out-dir results
@@ -32,6 +32,10 @@ Review the terminal report first. The structured results are in `results/tpwaits
 
 The [user guide](USING.md) covers symbol setup, result statuses, baselines, and optional AI-assisted review. Run `python3 -m tpwaits --help` for the command list.
 
+## White paper
+
+[Reading Armed Thread-pool Waits From a Windows Memory Capture](https://github.com/subversive01/tpwaits/releases/download/v0.10.1/tpwaits.pdf) describes the technique, its evidence checks, and the blind-lab validation behind the tool.
+
 ## License
 
-The original tpwaits source code is licensed under the [Apache License, Version 2.0](LICENSE). The optional Volatility integration uses a separately installed copy of Volatility 3, which has its [own license](https://volatilityfoundation.org/license/).
+tpwaits is licensed under the [Apache License, Version 2.0](LICENSE).

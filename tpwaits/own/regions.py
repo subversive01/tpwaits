@@ -9,20 +9,18 @@ WHAT IT IS
     step 4) writes one vad line per region, or one vad_error line for a region that fails.
 
 WHY IT EXISTS
-    The tool reads captures without Volatility (design/OWN-READER.md, section 3 and slice S7). The facts of
-    both readers are compared line by line, so this module must give the same regions, in the same order, as
-    the plugin does through Volatility. Where that is not known from documentation, the choice is a named
-    constant marked EXPECTED, and the lab round that tested it is named.
+    The standalone reader needs the same stable region facts on every run (design/OWN-READER.md, section 3
+    and slice S7). Where behavior is not settled by public documentation, the choice is a named constant
+    marked EXPECTED, and the historical lab round that tested it is named.
 
 WHAT IS EXPECTED, NOT KNOWN
-    Lab round L3 (order a28, 2026-11-30) held the region lines ("vad": start, end, file, code) of this module
-    to the plugin's by position on the lab's 29 kept captures (Windows Server 2022 and 2025, core files of a
+    Lab round L3 (order a28, 2026-11-30) compared this module's region lines ("vad": start, end, file, code)
+    by position on 29 kept captures (Windows Server 2022 and 2025, core files of a
     paused machine): no line differed, but for a file name of length 0, which this module then wrote as an
     empty text and now gives as no name (that correction ran in the lab in round L4, orders a29 and a31:
-    every kind of line the same on all 29). So on those captures the choices below gave the plugin's lines.
-    The region lines of the two readers were also the same on two captures of test V11 (s19-2-b, Windows
+    every kind of line the same on all 29). The same comparison passed on two captures of test V11 (s19-2-b, Windows
     Server 2019, once a name ends at its first NUL; w10-S, Windows 10 22H2). On the one real capture, a
-    running Windows 11 machine, only this reader ran, so nothing was compared there. Beyond these captures
+    running Windows 11 machine, only the standalone reader ran. Beyond these captures
     (other builds, desktop Windows, raw captures, a running machine) they are still EXPECTED, NOT KNOWN:
     - the order of the walk (WALK_ORDER): lab order a26, then round L3 (rules A11, A34);
     - which protection index may hold code (CODE_BY_PROTECTION): round L3 (rule A13), for the protections
@@ -89,8 +87,8 @@ LEVEL_FROM_LEFT = "level by level from the left"          # the root, then each 
 LEVEL_FROM_RIGHT = "level by level from the right"        # the root, then each level from right to left
 ORDERS = (PARENT_LEFT_RIGHT, PARENT_RIGHT_LEFT, LEVEL_FROM_LEFT, LEVEL_FROM_RIGHT)
 
-# EXPECTED, NOT KNOWN. Lab order a26 asks the kept facts which of ORDERS fits every program (lab/facts_survey.py,
-# the line "vad order, programs it fits"), and round L3 held the own reader's lines to the plugin's by position:
+# EXPECTED, NOT KNOWN. Historical lab order a26 asked the kept facts which of ORDERS fits every program, and
+# round L3 held the standalone reader's lines to the earlier reader's by position:
 # with this order, no region line differed on its 29 captures (see the module comment). Parent then left then
 # right is also the plainest walk of a tree.
 WALK_ORDER = PARENT_LEFT_RIGHT
@@ -164,9 +162,9 @@ AT_LIMIT = "at limit"                   # the walk stopped at its limit of recor
 # documentation gives the PAGE_ values but not this index, so the table is EXPECTED, NOT KNOWN. Round L3
 # compared it with the plugin's "code" answer region by region on its 29 captures, and no region differed; an
 # index none of those regions held was not tested.
-# The plugin calls a region "code" when its protection's name holds EXECUTE (tpwaits_plugin.py, code_reader).
-# This table gives that same answer for every index, as far as the public description tells which index is
-# which protection: True exactly where the low three bits are 2, 3, 6 or 7.
+# The former optional reader called a region "code" when its protection's name held EXECUTE. This table gives
+# that same answer for every index, as far as the public description tells which index is which protection:
+# True exactly where the low three bits are 2, 3, 6 or 7.
 CODE_BY_PROTECTION = (
     # none   read   exec   exec+r rw     wcopy  exec+rw exec+wcopy
     False, False, True, True, False, False, True, True,      # 0-7    plain

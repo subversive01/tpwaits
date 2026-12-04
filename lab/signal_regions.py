@@ -27,10 +27,10 @@ WHAT IT DOES NOT DO
 WHAT THE "private" AND "code" ANSWERS OF A REGION LINE ARE (from the readers' code and the design pages)
     Each region line ("vad" line) of a facts file is one record of the kernel's tree of a program's memory
     regions, as the reader found it in the capture (tpwaits/collect.py writes one line per region).
-    "private"   The own reader (tpwaits/own/regions.py, OwnRegion.private) gives true when the bit
-                u.VadFlags.PrivateMemory of the region's record is 1. The Volatility plugin
-                (tpwaits/volplugin/tpwaits_plugin.py, VolRegion.private) gives Volatility's
-                get_private_memory() of the record. tpwaits/source.py says what it stands for: the program's
+    "private"   The standalone reader (tpwaits/own/regions.py, OwnRegion.private) gives true when the bit
+                u.VadFlags.PrivateMemory of the region's record is 1. Historical facts made by the former
+                optional reader used that framework's get_private_memory() answer. tpwaits/source.py says
+                what it stands for: the program's
                 private memory, which no file can be behind. A region that is not private and has no file name
                 is a mapping whose file name was not read: Volatility gives the same answer for "there is no
                 file" and "the name could not be read", so the files cannot say which (design/FACTS.md).
@@ -38,12 +38,11 @@ WHAT THE "private" AND "code" ANSWERS OF A REGION LINE ARE (from the readers' co
                 looks it up in CODE_BY_PROTECTION (tpwaits/own/regions.py): true where the index's low three
                 bits are 2, 3, 6 or 7, the executable protections in the public description of that index.
                 Microsoft does not document this index: the table is the tool's reading of public write-ups, and
-                it agreed with the plugin's answer on the lab's captures it was compared on; an index none of
-                their regions held was not tested (tpwaits/own/regions.py). The plugin gives true when the
-                name of the protection Volatility reads for the record holds EXECUTE (tpwaits_plugin.py,
-                code_reader). The answer is null where the reader could not give one.
+                it agreed with the former reader on the lab's comparison captures; an index none of their
+                regions held was not tested (tpwaits/own/regions.py). The answer is null where the reader could
+                not give one.
     What they can NOT say. Both are read from the region's record, not from its pages. design/FACTS.md,
-    tpwaits/facts.py (code_hint) and tpwaits_plugin.py (protection_reader) say that the protection in the record
+    tpwaits/facts.py (code_hint) and tpwaits/own/regions.py say that the protection in the record
     is the one the region was first reserved with, and that memory made executable later still shows its first
     protection. So, by those pages, "code" describes the region as it was made, not the protection of its
     pages at the moment of the capture; "code no" does not say that no page of the region could run, and

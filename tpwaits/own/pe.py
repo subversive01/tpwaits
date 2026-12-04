@@ -10,8 +10,7 @@ WHY IT EXISTS
     The own reader ties the kernel in a capture to its symbol file by this record (tpwaits/own/kernel.py),
     and later reads the same record of ntdll.dll in each program. This module is the one owner of the
     parsing, so both are read the same way (design/OWN-READER.md, section 3). The list of exported names is
-    read elsewhere, on purpose: its reason texts are facts. That is read_exports, today in the plugin
-    (tpwaits/volplugin/tpwaits_plugin.py), and in tpwaits/collect.py once slice S1 moves it there.
+    read elsewhere, on purpose: its reason texts are facts. tpwaits/collect.py owns that read.
 
 THE RULES
     - It is given a read(address, length) that returns the bytes, or None when any of them is not in the

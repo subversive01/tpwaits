@@ -25,7 +25,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import test_plugin as made                                  # noqa: E402  the made-up capture and its stand-ins
+import _made_capture as made                               # noqa: E402
 import test_signals as base                                 # noqa: E402  the things a signal is about
 
 from tpwaits import cli, matches, report, signals           # noqa: E402

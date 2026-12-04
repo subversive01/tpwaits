@@ -9,10 +9,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _worlds import LAYOUTS, ROOT, as_format_4, big_world, frozen, made_up, read, with_end
+from _worlds import LAYOUTS, ROOT, as_format_4, big_world, made_up, read, with_end
 
-sys.path.insert(0, os.path.join(ROOT, "lab"))
-import score_rules                                        # noqa: E402
 
 from tpwaits import cli, report                           # noqa: E402
 
@@ -60,73 +58,6 @@ class Judge(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("format 3", err)
 
-    def test_lab_path_the_edges_are_byte_for_byte_what_the_frozen_tool_writes(self):
-        cal, truth = made_up.world_a(L).write(self.tmp.name, "cal")
-        profile = frozen.calibrate(frozen.Facts(cal), frozen.load_truth(truth))
-        with open(self.path("profile.json"), "w") as stream:
-            json.dump(profile, stream)
-        for name, world in (("a", made_up.world_a(L)), ("b", made_up.world_b(L))):
-            source, key = world.write(self.tmp.name, name)
-            expected_hash = frozen.write_json_lines(self.path("old.jsonl"), frozen.extract(frozen.Facts(source), profile))
-            code, out, _ = run("judge", source, "--layout", self.path("profile.json"), "--lab-format-3",
-                               "--lab-edges", self.path("new.jsonl"), "--quiet")
-            self.assertEqual(code, 3)                       # the research format never counts as fully read
-            with open(self.path("old.jsonl"), "rb") as old, open(self.path("new.jsonl"), "rb") as new:
-                self.assertEqual(old.read(), new.read(), name)
-            self.assertIn(expected_hash, out)
-            with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(score_rules.main(["--edges", self.path("new.jsonl"), "--truth", key,
-                                                   "--out", self.path("score.json")]), 0)
-
-    def test_the_blind_run_chain_passes_on_a_made_up_run_with_no_layout_handed_over(self):
-        """The chain of lab/V0-ORDER.md, step 6: judge with the tool's own choice of layout, then grade.
-
-        The test program's two processes have an answer key. The ordinary programs around them have none;
-        they give the capture enough waits for the layout to be confirmed.
-        """
-        world = big_world(L, world=made_up.world_b(L))
-        source, key = world.write(self.tmp.name, "run")
-        with open(self.path("facts.jsonl"), "w") as stream:
-            for record in as_format_4(read(source)):
-                stream.write(json.dumps(record) + "\n")
-        code, _, err = run("judge", self.path("facts.jsonl"), "--quiet",
-                           "--out", self.path("findings.jsonl"), "--lab-edges", self.path("edges.jsonl"))
-        self.assertIn(code, (0, 3), err)
-        header = read(self.path("findings.jsonl"))[0]
-        self.assertEqual(header["layout"]["evidence"], "confirmed_on_this_capture")
-        with contextlib.redirect_stdout(io.StringIO()):
-            graded = score_rules.main(["--edges", self.path("edges.jsonl"), "--truth", key,
-                                       "--out", self.path("grade.json")])
-        with open(self.path("grade.json")) as stream:
-            grade = json.load(stream)
-        self.assertEqual(graded, 0, grade)
-        self.assertEqual(grade["verdict"], "PASS")
-        self.assertEqual(grade["frozen_scorer"]["armed_waits_expected"], 5)
-        self.assertEqual(grade["frozen_scorer"]["armed_waits_recovered"], 5)
-        self.assertEqual(grade["frozen_scorer"]["idle_waits_reported_armed_but_unverified"], [])
-
-    def test_the_blind_run_chain_fails_a_run_whose_layout_could_not_be_confirmed(self):
-        """Too few waits to confirm a layout: the tool shows no callback, so the run is a FAIL, not a crash."""
-        source, key = made_up.world_b(L).write(self.tmp.name, "small")
-        with open(self.path("facts.jsonl"), "w") as stream:
-            for record in as_format_4(read(source)):
-                stream.write(json.dumps(record) + "\n")
-        code, _, _ = run("judge", self.path("facts.jsonl"), "--quiet", "--lab-edges", self.path("edges.jsonl"))
-        self.assertEqual(code, 3)
-        with contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(score_rules.main(["--edges", self.path("edges.jsonl"), "--truth", key,
-                                               "--out", self.path("grade.json")]), 1)
-
-    def test_a_layout_file_from_another_build_is_refused(self):
-        cal, truth = made_up.world_a(L).write(self.tmp.name, "cal")
-        profile = dict(frozen.calibrate(frozen.Facts(cal), frozen.load_truth(truth)), build_key="another|1|build")
-        with open(self.path("profile.json"), "w") as stream:
-            json.dump(profile, stream)
-        code, _, err = run("judge", cal, "--layout", self.path("profile.json"), "--lab-format-3")
-        self.assertEqual(code, 2)
-        self.assertIn("another Windows build", err)
-
-
     def test_summary_prints_only_the_header_lines(self):
         code, out, _ = run("judge", self.facts4(big_world(L)), "--summary")
         self.assertEqual(code, 0)
@@ -166,23 +97,6 @@ class Judge(unittest.TestCase):
         code, _, err = run("judge", self.path("junk.jsonl"))
         self.assertEqual(code, 2)
         self.assertIn("line 1", err)
-
-    def test_the_shipped_layout_is_checked_against_a_lab_profile(self):
-        """lab/STEP12-ORDER.md uses this to compare the typed-in numbers with the lab's real profile."""
-        cal, truth = made_up.world_a(L).write(self.tmp.name, "cal")
-        profile = frozen.calibrate(frozen.Facts(cal), frozen.load_truth(truth))
-        with open(self.path("same.json"), "w") as stream:
-            json.dump(profile, stream)
-        code, out, _ = run("layouts", "--check", self.path("same.json"))
-        self.assertEqual(code, 0)
-        self.assertIn("SAME numbers", out)
-        profile["tp_wait"]["callback_off"] += 8
-        with open(self.path("other.json"), "w") as stream:
-            json.dump(profile, stream)
-        code, out, _ = run("layouts", "--check", self.path("other.json"))
-        self.assertEqual(code, 1)
-        self.assertIn("DIFFERENT numbers", out)
-
 
 class TheNamedFunctionsLine(unittest.TestCase):
     """The screen's NAMED FUNCTIONS line names the six functions most often called, however the first line's
@@ -340,31 +254,14 @@ class TheLayoutLabel(unittest.TestCase):
 
 
 class Run(unittest.TestCase):
-    def test_the_volatility_command_line(self):
-        """Volatility's own options before the plugin's name, the plugin's options after it."""
-        import argparse
-        args = argparse.Namespace(offline=True, capture="mem.raw", out_dir="out", taken="paused", dump_facts=True)
-        command = cli.volatility_command("vol", args)
-        name = command.index(cli.PLUGIN_NAME)
-        self.assertEqual(command[:name], ["vol", "--offline", "-q", "-p", cli.PLUGIN_DIR, "-f", "mem.raw", "-o", "out"])
-        self.assertEqual(command[name + 1:], ["--taken", "paused", "--dump-facts"])
-        args.offline, args.dump_facts = False, False
-        self.assertEqual(cli.volatility_command("vol", args)[1], "-q")
-
     def test_a_folder_that_is_not_empty_is_refused(self):
-        """Volatility never overwrites: into a used folder it writes a second file, and we would read the first."""
+        """The reader refuses a used output folder."""
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         open(os.path.join(tmp.name, "something"), "w").close()
-        code, _, err = run("run", "capture.raw", "--reader", "volatility", "--vol", sys.executable, "--out-dir", tmp.name)
+        code, _, err = run("run", "capture.raw", "--out-dir", tmp.name)
         self.assertEqual(code, 2)
         self.assertIn("not empty", err)
-
-    def test_without_volatility_it_says_so_in_one_line(self):
-        code, _, err = run("run", "capture.raw", "--reader", "volatility", "--vol", "no-such-volatility-command")
-        self.assertEqual(code, 2)
-        self.assertEqual(len(err.strip().splitlines()), 1)
-        self.assertIn("Volatility 3 was not found", err)
 
     def test_the_known_layouts_are_listed(self):
         code, out, _ = run("layouts")
@@ -383,7 +280,7 @@ class VersionAndHelp(unittest.TestCase):
             cli.main(["--version"])
         self.assertEqual(stop.exception.code, 0)
         self.assertEqual(out.getvalue(), "tpwaits %s\n" % __version__)
-        self.assertEqual(__version__, "0.10.0")
+        self.assertEqual(__version__, "0.10.1")
 
     def test_the_top_help_names_waits_and_timers(self):
         out = io.StringIO()
@@ -392,6 +289,28 @@ class VersionAndHelp(unittest.TestCase):
         text = " ".join(out.getvalue().split())
         self.assertIn("Lists armed Windows thread-pool waits and timers from a memory capture.", text)
         self.assertIn("--version", text)
+
+    def test_run_help_describes_only_the_standalone_reader(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as stop:
+            cli.main(["run", "-h"])
+        self.assertEqual(stop.exception.code, 0)
+        text = out.getvalue()
+        self.assertIn("--symbols", text)
+        self.assertIn("--fetch-symbols", text)
+        for removed in ("--vol", "--offline", "--reader", "Volatility"):
+            self.assertNotIn(removed, text)
+
+    def test_removed_volatility_options_are_refused_by_the_parser(self):
+        for argv in (["run", "capture.raw", "--reader", "volatility"],
+                     ["run", "capture.raw", "--vol", "vol.py"],
+                     ["run", "capture.raw", "--offline"]):
+            with self.subTest(argv=argv):
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as stop:
+                    cli.main(argv)
+                self.assertEqual(stop.exception.code, 2)
+                self.assertIn("error:", err.getvalue())
 
 
 class NoKnownLayouts(unittest.TestCase):

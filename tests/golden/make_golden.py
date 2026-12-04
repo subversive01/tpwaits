@@ -1,37 +1,13 @@
 #!/usr/bin/env python3
-"""tests/golden/make_golden.py -- write, or check, the plugin's facts on every made-up scenario. Made-up data only.
+"""Write or check the collector's facts for every direct-source synthetic golden scenario.
 
-WHY THIS EXISTS
-    The own reader's next slice (design/OWN-READER.md, S1) moves the plugin's collection logic into another
-    module. The files this script writes are the proof that the move changed not one byte of the facts: they
-    hold what the plugin writes today, over the stand-ins for Volatility in tests/test_plugin.py, for every
-    scenario the tests build, and tests/test_reader_golden.py holds each run against them.
+The files contain JSON-lines facts with only ``meta.reader`` removed, so a version bump alone does not change
+them. ``--check`` compares every scenario without writing. Regenerate only when a facts change is intentional,
+then review the fixture diff and run the complete test suite.
 
-WHAT A GOLDEN FILE HOLDS
-    The facts of one scenario, as the plugin writes them (tpwaits/report.py to_bytes: one JSON object a line,
-    keys sorted), with ONE field taken out: the reader's version text, meta.reader (plan A21). So a new version
-    number does not force new files. Nothing else is taken out or changed.
-
-WHAT EACH FILE MUST CARRY
-    A value, not a null, on the paths where the plugin falls back when Volatility gives nothing: a region's
-    "code" answer, ntdll.dll's identity, object names, the kernel's build values and the cookie the object
-    types are stored with. A scenario that exists for exactly one such fallback names it in ALLOWED_EMPTY, with
-    the reason; any other empty fallback stops the writing of every file. Kinds no file holds are named in
-    KINDS_NOT_MADE, and the plugin's limits no file pins in LIMITS_HELD_ELSEWHERE, each with the test that
-    holds it instead.
-
-WHEN TO MAKE THE FILES AGAIN
-    Only when the facts are meant to change, and never in a commit that also changes tpwaits/collect.py or the
-    plugin (plan A21): the files must come from code that is already committed, so the commit that changes the
-    code is tested against files it did not write. Then paste the hash lines it prints into
-    tests/test_reader_golden.py.
-
-USAGE
-    python3 -I tests/golden/make_golden.py            write every file, and print its SHA-256
-    python3 -I tests/golden/make_golden.py --check    compare today's facts with the files; write nothing
-    Prints scenario names, hashes and line numbers only. Exit code 0: written, or every file the same.
-    1: a file differs, is missing or cannot be read, or no scenario makes it. 2: a scenario lacks a value it must carry
-    (nothing is written).
+Usage:
+    python3 -I tests/golden/make_golden.py
+    python3 -I tests/golden/make_golden.py --check
 """
 import argparse
 import hashlib
@@ -44,13 +20,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TESTS = os.path.dirname(HERE)
 sys.path.insert(0, TESTS)
 
-import test_plugin as made                                  # noqa: E402  the made-up capture and the stand-ins
+import _made_capture as made                               # noqa: E402  standalone synthetic source
 
 from tpwaits import report                                  # noqa: E402
 
 SUFFIX = ".jsonl"
 READER_FIELD = "reader"                                     # meta's version text, left out of every file (A21)
-READER_PREFIX = "tpwaits "                                  # how that text starts (the plugin writes "tpwaits " + version)
+READER_PREFIX = "tpwaits "                                  # the synthetic source writes this plus its version
 BUILD_VALUES = ("pdb_guid", "nt_build_lab", "nt_build_number")      # the build values a file must carry
 
 # Scenarios made for exactly one empty fallback: {scenario: {what is empty: why}}.
@@ -61,25 +37,27 @@ ALLOWED_EMPTY = {
 }
 # Kinds of format 4 that no golden file holds, and why.
 KINDS_NOT_MADE = {
-    # Written only when Volatility offers no region protections. Then every region's "code" is null, which no
-    # golden file may have. tests/test_plugin.py holds this line (PinnedValues, the bare variant).
+    # Written only when a source has no region-protection reader. tests/test_collect_source.py holds this path.
     "reader_note",
 }
-# The plugin's limits that no golden file pins, and the test that holds each instead: {constant: where}.
+# Kept exactly as an input from an older facts-format writer. It exercises backward compatibility and is not
+# regenerated from today's collector (tests/test_report.py, TheKeptOldFactsFile).
+HISTORICAL_FILES = {"exited_and_unreadable_table"}
+# The collector's limits that no golden file pins, and the test that holds each instead: {constant: where}.
 # Two more rules are held outside the files. An error other than "address not in the capture" at a program's
-# first read stops the reader, so it leaves no facts to keep (tests/test_plugin.py OddPrograms
-# test_an_error_that_is_not_a_missing_address_stops_the_reader). And the programs that point into a file are
-# listed in program-number order as they are met, so no scenario can show whether they are sorted again.
+# first read stops the reader, so it leaves no facts to keep (tests/test_collect_source.py). And the programs
+# that point into a file are listed in program-number order as they are met, so no scenario can show whether
+# they are sorted again.
 LIMITS_HELD_ELSEWHERE = {
     # A golden file with a wait list of 4096 blocks would add about half a megabyte.
-    "LIST_LIMIT": "tests/test_plugin.py OddPrograms test_a_wait_list_longer_than_the_limit_stops_at_the_limit",
-    # Held with a smaller value; a golden file would have to change the plugin's constant to show it.
-    "DOUBTFUL_KEEP": "tests/test_plugin.py TimerQueues test_of_a_walk_whose_rings_do_not_agree_only_the_first_few_"
+    "LIST_LIMIT": "tests/test_ported_scenarios.py CollectorBoundaries",
+    # Held with a smaller value; a golden file would have to change the collector's constant to show it.
+    "DOUBTFUL_KEEP": "tests/test_ported_scenarios.py TimerQueues test_of_a_walk_whose_rings_do_not_agree_only_the_first_few_"
                      "records_are_kept",
-    "EXPORT_TRIES": "tests/test_plugin.py Exports test_no_more_programs_are_tried_than_the_limit",
+    "EXPORT_TRIES": "tests/test_ported_scenarios.py Exports test_no_more_programs_are_tried_than_the_limit",
     "STATE_OTHER_FLAGS": "tests/test_signals.py TheReader test_a_saved_state_is_told_from_its_own_flags_and_addresses",
     # One limit across a whole run (four million handle-table entries): no made-up capture comes near it.
-    "HANDLE_SLOT_LIMIT": "tests/test_run_limits.py TheHandleSlotLimit (the limit set low, under both readers)",
+    "HANDLE_SLOT_LIMIT": "tests/test_run_limits.py TheHandleSlotLimit (the limit set low)",
 }
 
 
@@ -91,11 +69,11 @@ def path_of(name, folder=HERE):
 
 
 def pinned_bytes(records):
-    """The bytes a golden file holds for these records: the plugin's own form, without meta.reader.
+    """The bytes a golden file holds for these records: the standalone facts form, without meta.reader.
 
-    records: the plugin's records, the meta line first. They are not changed. Raises ValueError when the
-    first record is not the meta line, or when that line has no reader's version text (text that starts with
-    READER_PREFIX): only the text's value is left out, so a lost or broken field still shows.
+    records: the collector's records, the meta line first. They are not changed. Raises ValueError
+    when the first record is not the meta line, or when that line has no reader's version text (text that
+    starts with READER_PREFIX): only the text's value is left out, so a lost or broken field still shows.
     """
     if not records or records[0].get("kind") != "meta":
         raise ValueError("the first record is not the meta line")
@@ -171,12 +149,10 @@ def what_is_missing(records):
 
 
 # ---- the scenarios ----------------------------------------------------------------------------------------
-# One function per scenario; each returns the plugin's records. Most rebuild a test of tests/test_plugin.py
-# (named in the docstring) with the same values, so a golden file holds what that test looks at, and more.
+# One function per scenario; each returns the collector's records over the direct source contract.
 
 def _run(kernel, user, procs, **options):
-    """Run the plugin over a made-up capture (options as tests/test_plugin.py run_reader takes them). Returns
-    its records only."""
+    """Run the standalone collector over a made-up source and return its records."""
     return made.run_reader(kernel, user, procs, **options)[1]
 
 
@@ -327,11 +303,6 @@ def memory_fails_with_packets():
     return _run(kernel, user, [proc, shut])
 
 
-def crosscheck_disagrees():
-    """VolatilitysOwnWalk.test_an_entry_only_it_yields_or_one_it_reads_otherwise_is_written_and_counted."""
-    kernel, user, proc = made.capture()
-    return _run(kernel, user, [proc], volatility_extra={made.TABLE: [(0x1F0, made.EVENT), (0xC, made.EVENT)]})
-
 
 def build_odd_values():
     """PinnedValues: a metadata value that is no number and no text, a missing age, a byte that is not ASCII."""
@@ -349,9 +320,8 @@ def build_odd_values():
 def handle_tables_damaged():
     """Handle tables the made-up capture does not otherwise hold: an entry of a type the type map does not
     know; a table whose page is missing; tables of two and three levels, each with one pointer to a missing
-    page; and a table with an unknown number of levels. The stand-in for Volatility's walk reads only tables
-    of one level and fails on a missing page, so for all but the first program the file holds a
-    crosscheck_error and no cross-check line: what the stand-in gives, not a claim about Volatility."""
+    page; and a table with an unknown number of levels. The fixture holds the collector's untyped,
+    unreadable-page, and handle-error records for those cases."""
     kernel, user, proc = made.capture()
     odd_header = made.TABLE + 0x20000                       # an object whose type byte names no known type
     kernel.put(odd_header, made.header_blob(kernel, odd_header, 99))
@@ -370,13 +340,6 @@ def handle_tables_damaged():
              made.Proc(made.PID + 16, made.TABLE | made.HIGH | 3, [], None, name="level3.exe")]
     return _run(kernel, user, procs)
 
-
-def crosscheck_named_and_untyped():
-    """VolatilitysOwnWalk: Volatility's entry for handle 0x8 is the event, where the table holds the port, so
-    the port's name is read by its header; and its entry for a packet gives no type (yielded_untyped)."""
-    kernel, user, proc = made.capture()
-    return _run(kernel, user, [proc], volatility_extra={made.TABLE: [(0x8, made.EVENT),
-                                                                     (0x10, made.PACKETS + 0x200, None)]})
 
 
 def named_types():
@@ -699,10 +662,10 @@ def signals_shared_state():
 
 SCENARIOS = {function.__name__: function for function in (
     default, clocks, behind, timer, spare_mid_page, spare_page_start, spare_page_end, spare_page_last_bytes,
-    zero_packet, zero_record, vads_one_broken, protection_not_in_table, exited_and_unreadable_table,
+    zero_packet, zero_record, vads_one_broken, protection_not_in_table,
     a18_table_pointer_unreadable, a18_memory_fails_at_ntdll, ntdll_after_a_failed_open, memory_fails_with_packets,
-    crosscheck_disagrees, build_odd_values, handle_tables_damaged,
-    crosscheck_named_and_untyped, named_types, build_long_text, odd_programs, packets_read_short,
+    build_odd_values, handle_tables_damaged, named_types, build_long_text, odd_programs,
+    packets_read_short,
     windows_not_read, wait_lists_odd,
     timer_queue, timer_queue_not_pointing_back, timer_queue_ring_open, timer_queue_ring_not_read,
     timer_queue_far_record, timer_queue_record_not_in_capture, timer_queue_no_first_root,
@@ -720,7 +683,8 @@ SCENARIOS = {function.__name__: function for function in (
 def _strays(folder, scenarios):
     """Golden files in the folder that no scenario makes."""
     return sorted(name[:-len(SUFFIX)] for name in os.listdir(folder)
-                  if name.endswith(SUFFIX) and name[:-len(SUFFIX)] not in scenarios)
+                  if name.endswith(SUFFIX) and name[:-len(SUFFIX)] not in scenarios
+                  and name[:-len(SUFFIX)] not in HISTORICAL_FILES)
 
 
 def write(folder, scenarios):
@@ -746,7 +710,13 @@ def check(folder, scenarios):
     """Compare each scenario's facts with its file and print one line for each. Returns the exit code."""
     different = False
     for name, scenario in scenarios.items():
-        made_now = pinned_bytes(scenario())
+        records = scenario()
+        empty = [part for part in what_is_missing(records) if part not in ALLOWED_EMPTY.get(name, {})]
+        if empty:
+            print("%s: DIFFERENT, it has no value for: %s" % (name, ", ".join(empty)))
+            different = True
+            continue
+        made_now = pinned_bytes(records)
         try:
             with open(path_of(name, folder), "rb") as stream:
                 kept = stream.read()
@@ -775,7 +745,7 @@ def _report_strays(folder, scenarios):
 
 def main(argv=None, scenarios=None):
     """argv: the command line without the program name. scenarios: {name: function}; SCENARIOS by default."""
-    parser = argparse.ArgumentParser(description="Write or check the plugin's golden facts files.")
+    parser = argparse.ArgumentParser(description="Write or check the direct-source golden facts files.")
     parser.add_argument("--check", action="store_true", help="compare with the files; write nothing")
     parser.add_argument("--folder", default=HERE, help="where the golden files are (default: this folder)")
     args = parser.parse_args(argv)

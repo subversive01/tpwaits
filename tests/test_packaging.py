@@ -7,8 +7,6 @@ WHY
     setuptools installs only the packages pyproject.toml lists. Until slice S8 it listed only "tpwaits", so an
     installed copy had no tpwaits.own, and the own reader could not run from it (design/OWN-READER.md, rule
     A46). Every folder under tpwaits/ that holds an __init__.py is a package and must be in the list.
-    tpwaits/volplugin has no __init__.py: Volatility loads it from a folder given with -p, so it is package
-    data, not a package.
 
 HOW THE LIST IS READ
     Python 3.9 has no TOML reader in its standard library (tomllib came in 3.11), so the one line that holds
@@ -52,12 +50,25 @@ class ThePackageList(unittest.TestCase):
         self.assertIsNotNone(listed, "pyproject.toml has no line 'packages = [...]'")
         self.assertEqual(listed, packages_on_disk())
 
-    def test_the_own_reader_is_a_package_and_the_plugin_folder_is_not(self):
-        # So that the test above is not over nothing, and the plugin stays data (Volatility loads it by -p).
+    def test_the_standalone_reader_is_a_package(self):
+        # So that the test above is not over nothing.
         self.assertIn("tpwaits.own", packages_on_disk())
-        self.assertNotIn("tpwaits.volplugin", packages_on_disk())
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as stream:
-            self.assertIn('"volplugin/*.py"', stream.read())
+            project = stream.read()
+        self.assertNotIn("volatility", project.lower())
+        self.assertIn('license = "Apache-2.0"', project)
+        self.assertIn('license-files = ["LICENSE"]', project)
+
+    def test_the_source_distribution_includes_the_complete_test_corpus(self):
+        with open(os.path.join(ROOT, "MANIFEST.in"), encoding="utf-8") as stream:
+            lines = [line.strip() for line in stream if line.strip() and not line.lstrip().startswith("#")]
+        self.assertEqual(lines, ["recursive-include agent *.py *.md *.jsonl",
+                                 "recursive-include baselines *.jsonl SHA256SUMS",
+                                 "recursive-include examples *.jsonl",
+                                 "recursive-include guest *.aspx *.html *.ps1 *.cmd",
+                                 "recursive-include lab *.py",
+                                 "recursive-include release *.py",
+                                 "recursive-include tests *.py *.jsonl"])
 
 
 if __name__ == "__main__":

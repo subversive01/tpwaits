@@ -109,9 +109,8 @@ LONGEST_KNOWN_START = max(len(start) for start, _ in KNOWN_KINDS)
 class CaptureError(Exception):
     """The file cannot be read as a capture. The message is one plain line that names the file and says why.
 
-    The plan (design/OWN-READER.md, section 3) names ReaderStop for this. ReaderStop lives in the plugin until
-    slice S1 moves it to tpwaits/collect.py, so this module has its own error for now. Slice S6's command
-    must catch CaptureError beside ReaderStop, or make one a subclass of the other once S1 is done."""
+    Capture errors are distinct from ReaderStop because they concern the input file before a kernel reader
+    exists; the command catches and words both explicitly."""
 
 
 # Open read-only, in binary form on Windows, and without waiting: a named pipe would block a plain open

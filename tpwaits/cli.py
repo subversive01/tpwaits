@@ -1,10 +1,8 @@
 """tpwaits.cli -- the command a person types. Standard library only.
 
-    tpwaits run CAPTURE        read a memory capture and print the findings. The tool's own reader
-                               (tpwaits/own/) reads it; it needs only Python and the kernel's symbol file.
-                               --reader volatility runs Volatility 3 with the reader plugin
-                               (tpwaits/volplugin) instead, the way the tool read captures before.
-    tpwaits judge FACTS        judge a saved facts file. Needs no Volatility and no capture.
+    tpwaits run CAPTURE        read a memory capture and print the findings. The standalone reader
+                               (tpwaits/own/) needs only Python and the kernel's symbol file.
+    tpwaits judge FACTS        judge a saved facts file. Needs no capture.
     tpwaits layouts            list the known layouts; with --check FILE, compare one with a lab profile.
     tpwaits note FINDINGS LIST check an AI's short list against the findings and, if it is accepted, print the
                                reading note the script puts together (tpwaits/note.py). Exit 0: accepted;
@@ -20,8 +18,6 @@ EXIT CODES
 import argparse
 import json
 import os
-import shutil
-import subprocess
 import sys
 
 from . import __version__, layout as layouts, report
@@ -30,21 +26,8 @@ from .facts import (MAX_DEPTH, WAIT_BLOCK_BYTES, WAIT_BLOCK_WORDS, Facts, FactsE
                     wait_block_fits)
 from .own import main as own_main
 
-PLUGIN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "volplugin")
-PLUGIN_NAME = "tpwaits_plugin.TpWaits"      # how Volatility names a plugin class found in a -p folder
 PROGRAMS_NAMED = 6                  # how many programs the SUSPICIOUS line names before it says "and N more"
 FINDINGS_FILE = "tpwaits-findings.jsonl"
-# The readers "tpwaits run" can use. The own reader is the default (the owner's decision, 2026-11-30:
-# design/OWN-READER.md, rules A51 and A52); the Volatility plugin stays as a second way in.
-READERS = ("own", "volatility")
-# The options that belong to one reader only, as (where argparse keeps it, the flag). Each is None unless the
-# user gave it, so that an option given for the reader not in use stops the run (rule A52) instead of being
-# ignored without a word.
-READER_OPTIONS = {"own": (("symbols", "--symbols"), ("fetch_symbols", "--fetch-symbols"),
-                          ("page_policy", "--page-policy")),
-                  "volatility": (("vol", "--vol"), ("offline", "--offline"))}
-READER_NAMES = {"own": "the tool's own", "volatility": "the Volatility"}
-DEFAULT_VOL = "vol"
 # The screen's line for programs marked as ended (design/OWN-READER.md, rule A110), printed when the handle
 # inventory holds a count of them that the judge's side believed (report.ended_count_believed, rule A113).
 # It says what was seen (three fields of each kernel record; a null POINTER, not the absence of a table), what
@@ -118,8 +101,8 @@ def print_header(findings):
     named = header.get("functions_named") or {}
     if named.get("rows"):
         # Sorted here, not taken as it comes: a findings file is written with its keys in the order of their
-        # names, so a list read back from one (the plugin's way) is by name, and its first six are not the six
-        # most often. Lab round L4 saw the two ways' screens differ for this alone. A tie goes by name.
+        # names, so a list read back from one is by name, and its first six are not the six most often.
+        # Historical lab round L4 caught this difference. A tie goes by name.
         most = sorted(named["by_function"].items(), key=lambda item: (-item[1], item[0]))[:6]
         print("  NAMED FUNCTIONS: %d armed rows call the very start of an exported function; most often: %s"
               % (named["rows"], ", ".join("%s (%d)" % item for item in most)))
@@ -388,57 +371,30 @@ def check_layout_positions(layout, path):
 
 # ---- tpwaits run ------------------------------------------------------------------------------------------
 
-def volatility_command(vol, args):
-    """The command line that runs the reader plugin under Volatility 3.
-
-    Volatility's own options come before the plugin name and the plugin's options after it. Volatility
-    finds plugins only in its own folders or in a folder given with -p; it has no install hook.
-    """
-    command = [vol]
-    if args.offline:
-        command.append("--offline")             # do not fetch symbol files from Microsoft
-    command += ["-q", "-p", PLUGIN_DIR, "-f", args.capture, "-o", args.out_dir, PLUGIN_NAME, "--taken", args.taken]
-    if args.dump_facts:
-        command.append("--dump-facts")
-    return command
-
-
 def run_command(args):
-    """Read a capture with the reader asked for (--reader; the own reader by default), then print the findings.
-
-    Two rules hold for both readers, so they are checked here, once, before anything is read: an option that
-    belongs to the other reader stops the run, and the output folder must be empty or not exist yet."""
-    other = "volatility" if args.reader == "own" else "own"
-    for dest, flag in READER_OPTIONS[other]:
-        if getattr(args, dest) is not None:
-            print("could not run: %s is an option of %s reader, and this run uses %s reader (--reader %s)"
-                  % (flag, READER_NAMES[other], READER_NAMES[args.reader], args.reader), file=sys.stderr)
-            return 2
+    """Read a capture with the standalone reader, then print the findings."""
     refused = _out_dir_refused(args.out_dir)
     if refused:
         # No option is named: the lab's way in (python3 -m tpwaits.own) spells this one -o, not --out-dir.
         print("could not run: %s. Give an output folder that is empty or does not exist yet." % refused,
               file=sys.stderr)
         return 2
-    if args.reader == "own" and args.symbols == "":
+    if args.symbols == "":
         # An empty name would be read as the current folder, and the stop line would name no folder at all.
         print("could not run: --symbols needs a folder's name, and it was given an empty one", file=sys.stderr)
         return 2
-    if args.reader == "own":
-        # The default folder is worked out now, when the command runs, never when a module is loaded.
-        given = args.symbols is not None
-        args.symbols = args.symbols if given else own_main.default_symbols_folder()
-        args.fetch_symbols = bool(args.fetch_symbols)
-        return own_main.run(args, print_findings, make_symbols_folder=not given)
-    return _run_volatility(args)
+    # The default folder is worked out now, when the command runs, never when a module is loaded.
+    given = args.symbols is not None
+    args.symbols = args.symbols if given else own_main.default_symbols_folder()
+    args.fetch_symbols = bool(args.fetch_symbols)
+    return own_main.run(args, print_findings, make_symbols_folder=not given)
 
 
 def _out_dir_refused(path):
     """Why the output folder cannot be used, in words, or None when it is empty or does not exist yet.
 
-    One rule for both readers. Volatility never overwrites: into a used folder it writes "name-1", and the
-    old file would be read. The own reader never writes over a file either; it also opens each file in a
-    mode that refuses one that exists, as a second guard."""
+    The reader never writes over a file; it also opens each file in a mode that refuses one that exists, as
+    a second guard."""
     if not os.path.lexists(path):
         return None
     if not os.path.isdir(path):
@@ -446,41 +402,6 @@ def _out_dir_refused(path):
     if os.listdir(path):
         return "the folder %s is not empty" % path
     return None
-
-
-def _run_volatility(args):
-    """Run Volatility with the reader plugin, then print what it wrote (--reader volatility)."""
-    args.vol = DEFAULT_VOL if args.vol is None else args.vol
-    args.offline = bool(args.offline)
-    vol = shutil.which(args.vol) or (args.vol if os.path.exists(args.vol) else None)
-    if vol is None:
-        print("could not run: Volatility 3 was not found (%r). Install it, or give its path with --vol." % args.vol,
-              file=sys.stderr)
-        return 2
-    made = not os.path.lexists(args.out_dir)
-    os.makedirs(args.out_dir, exist_ok=True)
-    target = os.path.join(args.out_dir, FINDINGS_FILE)
-    command = volatility_command(vol, args)
-    done = subprocess.run(command, capture_output=True, text=True)
-    if not os.path.exists(target):
-        # One rule for both readers: a run that stops before anything is written leaves nothing behind. Only
-        # the folder this run made is removed, and only while it is empty (rmdir refuses one that is not).
-        if made:
-            try:
-                os.rmdir(args.out_dir)
-            except OSError:
-                pass            # Volatility left something in it: it is kept for the user to look at
-        # A plugin that fails to load is hidden by Volatility unless it is asked to be verbose.
-        tail = (done.stderr or done.stdout or "").strip().splitlines()[-3:]
-        print("could not run: Volatility finished without writing findings (exit %d). %s"
-              % (done.returncode, " | ".join(tail) or "Run again with -vv: " + " ".join(command[:1] + ["-vv"] + command[1:])),
-              file=sys.stderr)
-        return 2
-    with open(target, encoding="utf-8") as stream:
-        findings = [json.loads(line) for line in stream if line.strip()]
-    print_findings(findings)
-    print("\nfindings file: %s" % target)
-    return report.exit_code(findings)
 
 
 # ---- tpwaits layouts --------------------------------------------------------------------------------------
@@ -601,32 +522,28 @@ def main(argv=None):
     parser.add_argument("--version", action="version", version="tpwaits " + __version__)
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("run", help="read a memory capture and print findings (the tool's own reader by default)")
+    p = sub.add_parser("run", help="read a memory capture and print findings")
     p.add_argument("capture")
-    p.add_argument("--reader", choices=READERS, default="own",
-                   help="own (the default): the tool's own reader, which needs only Python and the kernel's "
-                        "symbol file; volatility: Volatility 3 with the reader plugin")
+    # Kept for compatibility with the historical ``python -m tpwaits.own`` entry point and scripts that
+    # explicitly selected the standalone reader. There is now only one supported choice.
+    p.add_argument("--reader", choices=("own",), default="own", help=argparse.SUPPRESS)
     p.add_argument("--out-dir", default="tpwaits-out",
                    help="an empty folder, or one that does not exist yet, for the files")
     p.add_argument("--taken", choices=report.CAPTURE_TAKEN, default="not_known",
                    help="how the capture was taken; the tool cannot tell, so the result repeats what you say")
     p.add_argument("--dump-facts", action="store_true",
                    help="also keep the facts file (it holds small pieces of memory from every program)")
-    # The own reader's options, then the plugin's. Each defaults to None, so run_command can tell it was given.
     p.add_argument("--symbols", metavar="DIR", default=None,
-                   help="own reader: the folder that holds the kernel's symbol file, laid out "
+                   help="the folder that holds the kernel's symbol file, laid out "
                         "ntkrnlmp.pdb/<GUID><AGE>/ntkrnlmp.pdb (default: %s in your home folder)"
                         % "/".join(own_main.SYMBOLS_HOME))
     p.add_argument("--fetch-symbols", action="store_const", const=True, default=None,
-                   help="own reader: " + own_main.FETCH_HELP)
+                   help=own_main.FETCH_HELP)
     p.add_argument("--page-policy", choices=sorted(own_main.POLICIES), default=None,
-                   help="own reader, for the lab: " + own_main.policy_help())
-    p.add_argument("--vol", default=None, help="Volatility reader: the Volatility 3 command (default: vol)")
-    p.add_argument("--offline", action="store_const", const=True, default=None,
-                   help="Volatility reader: tell Volatility not to fetch symbol files")
+                   help="for the lab: " + own_main.policy_help())
     p.set_defaults(func=run_command)
 
-    p = sub.add_parser("judge", help="judge a saved facts file (no Volatility, no capture)")
+    p = sub.add_parser("judge", help="judge a saved facts file (no capture needed)")
     p.add_argument("facts")
     p.add_argument("--out", help="write the findings file here")
     p.add_argument("--summary", action="store_true", help="print only the header lines")

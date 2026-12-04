@@ -5,9 +5,9 @@ WHY THIS EXISTS
     The own reader finds each field of Windows' kernel through the kernel's symbol file, never through a
     built-in number: on another build a silent fallback would be wrong data that looks right. So before it
     reads anything, it asks the symbol file for every name it will need, and stops at once, naming what is
-    missing. This table is that list, in one place. It follows the same rule as KERNEL_STRUCTURES, the table
-    of the collection logic both readers share (tpwaits/collect.py), which it holds in full (a test reads
-    that table and checks), extended to what the own reader needs.
+    missing. This table is that list, in one place. It follows the same rule as KERNEL_STRUCTURES in the
+    collection logic (tpwaits/collect.py), which it holds in full (a test reads and checks that table),
+    extended to what the standalone reader needs.
 
 WHAT IS LISTED, AND FOR WHOM (design/OWN-READER.md, section 3)
     waits and objects   _KWAIT_BLOCK, _DISPATCHER_HEADER, _OBJECT_HEADER: what the shared logic reads today

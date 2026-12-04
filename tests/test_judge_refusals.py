@@ -586,9 +586,9 @@ class EachCheckOnItsOwn(Folder):
                 self.assertNamed(changed_example("meta", edit), '"pdb_age"', '"%s"' % part)
 
     def test_pdb_age_given_as_its_digits_is_read_as_the_number(self):
-        # The Volatility-side readers keep a pdb_age that comes to them as text (wdtfacts.py; the plugin's
-        # symbol_identity), so a facts file of theirs may hold one. It is judged as the number it spells, as
-        # before C1; the findings carry the meta line's own spelling of it, and differ only there.
+        # Earlier readers could keep a pdb_age as text, so a historical facts file may hold one. It is judged
+        # as the number it spells, as before C1; the findings carry the meta line's own spelling of it, and
+        # differ only there.
         for part, number in (("build", 1), ("ntdll", 2)):
             with self.subTest(part=part):
                 outputs = []

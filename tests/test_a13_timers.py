@@ -16,7 +16,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _worlds import ROOT, with_end
-import test_plugin as made                                  # noqa: E402  its made-up capture and stand-ins
+import _made_capture as made                               # noqa: E402
 
 sys.path.insert(0, os.path.join(ROOT, "lab"))
 import a13_timers as check                                  # noqa: E402

@@ -9,9 +9,10 @@ WHAT IS TESTED
     "handle_walk", only when the facts' meta.handle_source is the own reader's text; the screen prints one
     line for it; "tpwaits judge" gives the same key, because report.build is its one owner; and
     tpwaits/note.py still accepts findings that carry it.
-    For the plugin's facts nothing changes: every golden file judged gives no such key, and its findings
-    differ from the own reader's text's findings by that one key only. tests/test_example.py holds the kept
-    example findings byte for byte.
+    Every current golden file names that standalone walk and therefore gives the key. The one historical
+    facts file retains the earlier second-walk text and gives no key. Changing only either file's source text
+    changes the findings by that one key only. tests/test_example.py holds the kept example findings byte for
+    byte.
 """
 import contextlib
 import glob
@@ -37,6 +38,9 @@ PLUGIN_TEXT = "raw table walk, Volatility walk as cross-check"
 WALK_TEXT = "one handle walk, no second walk to check it against"
 SCREEN_LINE = "  HANDLES: one handle walk; there was no second walk to check it against"
 GOLDEN = sorted(glob.glob(os.path.join(HERE, "golden", "*.jsonl")))
+HISTORICAL_NAME = "exited_and_unreadable_table.jsonl"
+CURRENT_GOLDEN = [path for path in GOLDEN if os.path.basename(path) != HISTORICAL_NAME]
+HISTORICAL_GOLDEN = os.path.join(HERE, "golden", HISTORICAL_NAME)
 
 
 def golden_records(path):
@@ -68,20 +72,29 @@ class TheFirstLine(unittest.TestCase):
     def test_there_are_golden_files_to_hold(self):
         self.assertGreater(len(GOLDEN), 20)
 
-    def test_the_plugins_facts_give_no_key_and_the_own_text_gives_only_that_key(self):
-        for path in GOLDEN:
+    def test_current_golden_facts_name_the_own_walk_and_give_only_that_key(self):
+        for path in CURRENT_GOLDEN:
             with self.subTest(os.path.basename(path)):
                 records = golden_records(path)
-                self.assertEqual(records[0]["handle_source"], PLUGIN_TEXT)
-                plugin = findings_of(records)
-                self.assertNotIn("handle_walk", plugin[0])
-                own = findings_of(with_handle_source(records, OWN_TEXT))
+                self.assertEqual(records[0]["handle_source"], OWN_TEXT)
+                own = findings_of(records)
                 self.assertEqual(own[0].pop("handle_walk"), WALK_TEXT)
+                earlier = findings_of(with_handle_source(records, PLUGIN_TEXT))
+                self.assertNotIn("handle_walk", earlier[0])
                 # With the key taken off, the same bytes: nothing else moves.
-                self.assertEqual(report.to_bytes(own), report.to_bytes(plugin))
+                self.assertEqual(report.to_bytes(own), report.to_bytes(earlier))
+
+    def test_the_historical_facts_keep_the_second_walk_text_and_give_no_key(self):
+        records = golden_records(HISTORICAL_GOLDEN)
+        self.assertEqual(records[0]["handle_source"], PLUGIN_TEXT)
+        historical = findings_of(records)
+        self.assertNotIn("handle_walk", historical[0])
+        own = findings_of(with_handle_source(records, OWN_TEXT))
+        self.assertEqual(own[0].pop("handle_walk"), WALK_TEXT)
+        self.assertEqual(report.to_bytes(own), report.to_bytes(historical))
 
     def test_only_the_own_readers_exact_text_gives_the_key(self):
-        records = golden_records(GOLDEN[0])
+        records = golden_records(CURRENT_GOLDEN[0])
         for text in (None, "", "raw table walk", OWN_TEXT.upper(), OWN_TEXT + " ", PLUGIN_TEXT):
             with self.subTest(text=text):
                 self.assertNotIn("handle_walk", findings_of(with_handle_source(records, text))[0])
@@ -90,7 +103,7 @@ class TheFirstLine(unittest.TestCase):
 
     def test_the_schema_stays_6(self):
         self.assertEqual(report.SCHEMA, 6)
-        self.assertEqual(findings_of(with_handle_source(golden_records(GOLDEN[0]), OWN_TEXT))[0]["schema"], 6)
+        self.assertEqual(findings_of(golden_records(CURRENT_GOLDEN[0]))[0]["schema"], 6)
 
 
 class TheScreenAndTheJudgeCommand(unittest.TestCase):

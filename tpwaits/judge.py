@@ -20,10 +20,9 @@ THE FOUR STATUSES
     unknown            whether the packet is on a wait list could not be decided
 
 TWO FUNCTIONS, TWO JOBS
-    edges()   decides every status. Its statements are the frozen research tool's (wdt_core.py r3,
-              function extract), kept one for one; only comments were added. tests/test_differential.py
-              holds it to the frozen file byte for byte. DO NOT "improve" it: seven blind lab runs were
-              passed by exactly this logic.
+    edges()   decides every status. Its statements preserve the project's r3 research logic one for one;
+              only comments were added. Golden facts and the standalone acceptance suite hold its behavior.
+              DO NOT "improve" it casually: seven blind lab runs were passed by exactly this logic.
     explain() decides nothing. For one edge it says, check by check, WHY: "pass", "fail" (the memory was
               read and it disagrees), "not_read" (the memory was not there) or "not_applicable". A check
               that is "pass" in explain() is exactly a check that passed in edges().

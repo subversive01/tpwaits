@@ -1,8 +1,8 @@
 """tpwaits.handletable -- read a Windows handle table directly. Standard library only.
 
-These functions are the pure part of the frozen research reader (extractor/volplugins/wdtfacts.py, r3), copied
-without a change; tests/test_plugin.py holds them to the frozen file. They exist because Volatility's own handle
-walk skips entries whose stored type byte is zero, which is about one live object in 256.
+These functions originated in the project's r3 research reader and were moved here without changing their
+logic. They walk the Windows table directly because an enumeration that keeps only entries with a nonzero
+stored type byte loses about one live object in 256. The module has no capture-framework dependency.
 """
 import struct
 
@@ -17,7 +17,7 @@ def _hex(value):
     return "0x%x" % value
 
 
-# ---- the handle table, read directly (pure functions, tested without Volatility) -----------------------
+# ---- the handle table, read directly (pure functions) --------------------------------------------------
 
 def decode_header(low):
     """The object header address held in a handle-table entry, the way Windows decodes it: the 44 pointer
@@ -73,19 +73,20 @@ def type_name(type_map, header, stored, cookie):
     return None if kind is None else str(kind)
 
 
-def inventory(slots, seen_by_volatility, offsets, byte_at, type_map, cookie):
-    """One process. slots: what walk_table yields. seen_by_volatility: {handle value: (type or None, body)}
-    as Volatility's walk gave it, or None when that walk failed (the cross-check is then counted as
-    unavailable and no cross-check note is written). offsets: {"TypeIndex": .., "Body": ..} of the object header.
-    Returns (handles, notes, counts). handles: one dict per handle, with "source" "raw" (read here) or
-    "volatility" (only Volatility's walk had it). notes: one dict per entry that is not a plain agreement
-    (kind "handle_untyped", "handle_page_unreadable" or "handle_crosscheck"). Nothing is dropped unrecorded."""
+def inventory(slots, second_walk, offsets, byte_at, type_map, cookie):
+    """One process. slots: what walk_table yields. second_walk: {handle value: (type or None, body)} from a
+    historical independent walk, or None when no cross-check exists. offsets: {"TypeIndex": .., "Body": ..}
+    of the object header. Returns (handles, notes, counts). Nothing is dropped unrecorded.
+
+    The facts format retains the legacy values "volatility" and "volatility_only" for historical
+    cross-checked inputs. The shipped standalone reader supplies no second walk.
+    """
     counts = {"slots": 0, "in_use": 0, "free": 0, "pages_unreadable": 0, "handles": 0, "untyped": 0,
               "crosscheck_agree": 0, "crosscheck_not_yielded": 0, "crosscheck_yielded_untyped": 0,
               "crosscheck_differs": 0, "crosscheck_volatility_only": 0,
-              "crosscheck_unavailable": 1 if seen_by_volatility is None else 0}
-    checking = seen_by_volatility is not None
-    seen_by_volatility = seen_by_volatility or {}
+              "crosscheck_unavailable": 1 if second_walk is None else 0}
+    checking = second_walk is not None
+    second_walk = second_walk or {}
     handles, notes, in_use = [], [], set()
     for value, low, high in slots:
         if value is None:
@@ -101,13 +102,13 @@ def inventory(slots, seen_by_volatility, offsets, byte_at, type_map, cookie):
         header = decode_header(low)
         stored = byte_at(header + offsets["TypeIndex"])
         kind = type_name(type_map, header, stored, cookie)
-        theirs = seen_by_volatility.get(value)
+        theirs = second_walk.get(value)
         if kind is None:
             counts["untyped"] += 1
             notes.append({"kind": "handle_untyped", "h": _hex(value), "low": _hex(low), "header": _hex(header),
                           "type_byte_stored": stored, "header_readable": stored is not None,
                           "volatility": None if theirs is None else {"type": theirs[0], "obj": _hex(theirs[1])}})
-            if theirs is not None and theirs[0] is not None:      # Volatility could type it: keep its reading
+            if theirs is not None and theirs[0] is not None:      # the second walk could type it: keep its reading
                 handles.append({"h": value, "type": theirs[0], "obj": theirs[1], "access": high & ACCESS_BITS,
                                 "source": "volatility"})
                 counts["handles"] += 1
@@ -130,8 +131,8 @@ def inventory(slots, seen_by_volatility, offsets, byte_at, type_map, cookie):
         notes.append({"kind": "handle_crosscheck", "h": _hex(value), "check": check, "type": kind,
                       "obj": _hex(body), "type_byte_stored": stored,
                       "volatility": None if theirs is None else {"type": theirs[0], "obj": _hex(theirs[1])}})
-    for value in sorted(set(seen_by_volatility) - in_use):
-        kind, body = seen_by_volatility[value]
+    for value in sorted(set(second_walk) - in_use):
+        kind, body = second_walk[value]
         counts["crosscheck_volatility_only"] += 1
         notes.append({"kind": "handle_crosscheck", "h": _hex(value), "check": "volatility_only", "type": kind,
                       "obj": _hex(body)})

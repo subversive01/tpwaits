@@ -32,8 +32,8 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 import _made_image as made                                  # noqa: E402
+import _machine                                             # noqa: E402
 import _made_pdb                                            # noqa: E402
-import test_plugin                                          # noqa: E402  its module_image()
 
 from tpwaits.own import capture, kernel, paging, pe, symstore   # noqa: E402
 from tpwaits.own.pdb import PdbError, read_pdb              # noqa: E402
@@ -93,14 +93,14 @@ class TheCodeViewRecord(unittest.TestCase):
         name = b"d:\\made\\up\\path\\ntkrnlmp.pdb"
         self.assertEqual(self.codeview(made.kernel_header(GUID, AGE, file_name=name)).pdb_name, name.decode())
 
-    def test_the_program_file_test_plugin_builds_gives_its_identity(self):
-        # tests/test_plugin.py's module_image (used for export names), with a debug directory added after
-        # its export table: the 64-bit and the 32-bit form. module_image leaves SizeOfOptionalHeader and
+    def test_the_synthetic_program_file_gives_its_identity(self):
+        # The synthetic module image (used for export names), with a debug directory added after its export
+        # table: the 64-bit and the 32-bit form. module_image leaves SizeOfOptionalHeader and
         # NumberOfRvaAndSizes at 0, because the export reader does not look at them; this reader does, so
         # they are set to what a linker writes (0xF0 or 0xE0 bytes, 16 directories).
         for bits in (64, 32):
             with self.subTest(bits=bits):
-                image = test_plugin.module_image([("Function", 0x1000)], bits=bits)
+                image = _machine.module_image([("Function", 0x1000)], bits=bits)
                 record = made.codeview_record(GUID, 3, b"ntdll.pdb")
                 directories = 0x80 + 0x18 + (0x70 if bits == 64 else 0x60)
                 struct.pack_into("<H", image, 0x80 + 4 + 16, 0xF0 if bits == 64 else 0xE0)

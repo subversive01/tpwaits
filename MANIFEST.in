@@ -1,0 +1,7 @@
+recursive-include agent *.py *.md *.jsonl
+recursive-include baselines *.jsonl SHA256SUMS
+recursive-include examples *.jsonl
+recursive-include guest *.aspx *.html *.ps1 *.cmd
+recursive-include lab *.py
+recursive-include release *.py
+recursive-include tests *.py *.jsonl

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """The lab's hash of a facts file without the reader's version. Run: python3 -I tests/test_facts_hash.py
 
-The facts are the plugin's for the made-up capture of tests/test_plugin.py, written the way the tool writes
+The facts come from the direct synthetic source in tests/_made_capture.py, written the way the tool writes
 them. The expected hash is worked out here another way than the script does it: by cutting the reader's text
 out of the file's own bytes and hashing what is left.
 
-A second check holds the script against values it had no part in: for every scenario of
-tests/golden/make_golden.py, the hash of the plugin's facts must be the SHA-256 kept for that scenario's
-golden file (tests/test_reader_golden.py), because a golden file is those facts without the reader's text.
+A second check holds the script against version-controlled bytes it had no part in: for every current
+scenario of tests/golden/make_golden.py, the facts hash must be the SHA-256 of that scenario's golden file,
+because a golden file is those facts without the reader's text.
 """
 import contextlib
 import hashlib
@@ -23,10 +23,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "golden"))
 from _worlds import ROOT                                    # noqa: E402
-import test_plugin as made                                  # noqa: E402
+import _made_capture as made                               # noqa: E402
 import make_golden as golden                                # noqa: E402  every made-up scenario
-from test_reader_golden import GOLDEN_SHA256                # noqa: E402  the hash kept for each golden file
-from test_reader_golden import CHANGED_BY_A_RULE, expected_today   # noqa: E402  facts a later rule changed
 
 sys.path.insert(0, os.path.join(ROOT, "lab"))
 import facts_hash                                           # noqa: E402
@@ -410,22 +408,20 @@ class Hash(unittest.TestCase):
 
 
 class EveryScenario(unittest.TestCase):
-    """The script against values it had no part in: the hashes kept for the golden files."""
+    """The script against values it had no part in: the version-controlled golden files."""
 
     def test_every_scenarios_facts_are_accepted_and_hash_to_the_golden_files_hash(self):
-        self.assertEqual(set(golden.SCENARIOS), set(GOLDEN_SHA256))
+        files = {name[:-len(golden.SUFFIX)] for name in os.listdir(golden.HERE)
+                 if name.endswith(golden.SUFFIX)} - golden.HISTORICAL_FILES
+        self.assertEqual(set(golden.SCENARIOS), files)
         with tempfile.TemporaryDirectory() as folder:
             for name, scenario in sorted(golden.SCENARIOS.items()):
                 made_now = scenario()
                 path = os.path.join(folder, name + ".jsonl")
                 with open(path, "wb") as stream:
                     stream.write(report.to_bytes(made_now))
-                wanted = GOLDEN_SHA256[name]
-                if name in CHANGED_BY_A_RULE:
-                    # The kept file's hash is of the facts before the rule; today's are that file with the named
-                    # changes (tests/test_reader_golden.py, CHANGED_BY_A_RULE).
-                    with open(golden.path_of(name), "rb") as stream:
-                        wanted = hashlib.sha256(expected_today(name, stream.read())).hexdigest()
+                with open(golden.path_of(name), "rb") as stream:
+                    wanted = hashlib.sha256(stream.read()).hexdigest()
                 with self.subTest(scenario=name):
                     self.assertEqual(facts_hash.hash_file(path), (wanted, len(made_now)))
 

@@ -16,10 +16,9 @@ WHAT IT IS
     THIS MODULE DECIDES NOTHING. Every verdict comes from the judge.
 
 WHY IT EXISTS
-    The tool has two readers of a capture: the Volatility plugin (tpwaits/volplugin/) and its own reader
-    (tpwaits/own/, design/OWN-READER.md). This module is the single owner of WHAT is read and WHAT is written:
-    the five steps and their order, every limit, the sort keys and the reason texts. Both readers feed it, so
-    their facts cannot drift apart. It talks only to tpwaits/source.py and imports nothing from Volatility.
+    This module is the single owner of WHAT the standalone reader reads and writes: the five steps and their
+    order, every limit, the sort keys and the reason texts. Capture mechanics stay behind tpwaits/source.py,
+    so this module can be tested independently and imports no capture framework.
 
 THE ONE RULE (design/FACTS.md)
     Nothing is skipped without a record. Whatever the reader asks for and does not get leaves a line saying
@@ -27,22 +26,20 @@ THE ONE RULE (design/FACTS.md)
     from "absent".
 
 WHERE IT COMES FROM
-    Moved, not rewritten, from tpwaits/volplugin/tpwaits_plugin.py as it was at commit 3f38ece. Three kinds of
-    edit: a call of Volatility became a call of the source; Volatility's "address not in the capture"
-    exception became NotInCapture; an error's repr in a facts field became error_text(error). So the plugin's
-    facts stay the same byte for byte (tests/golden/).
+    This collection logic originated in the former optional Volatility-facing reader and moved into this
+    framework-neutral module at commit 3f38ece. The move changed calls into source-contract calls, mapped an
+    "address not in the capture" failure to NotInCapture, and kept error text stable. The current standalone
+    golden fixtures under tests/golden/ pin its facts.
     Two differences the golden files cannot show, both in opening a program's memory:
-      - It is now one guarded call (Process.memory). The plugin looked the new layer up in Volatility's
-        context outside its guard, so a layer missing right after Volatility added it stopped the whole run
+      - It is now one guarded call (Process.memory). The former reader looked its new layer up outside the
+        guard, so a layer missing immediately after it was added stopped the whole run
         with a KeyError. Now that program counts as "could not be opened", and a later step may try to open
-        it again. Volatility always adds the layer it names, so on a real capture the facts are the same;
-        lab round L1 checks that.
-      - The last step asks whether a program's memory was opened by comparing with False, where the plugin
-        tested a layer's name for truth. A Memory need not be true (one may call itself empty), and a name
-        always was, so the plugin's facts do not change.
-    The handle-table read, the wait-list walk and the packet and memory reads are those of the frozen research
-    reader (extractor/volplugins/wdtfacts.py, "r3"), which ran on real captures; tests/test_plugin.py (Copies)
-    holds them to it.
+        it again. The historical real-capture comparison in lab round L1 checked that boundary.
+      - The last step asks whether a program's memory was opened by comparing with False, where the former
+        reader tested a layer's name for truth. A Memory need not be true (one may call itself empty), and a name
+        always was, so the facts did not change.
+    The handle-table read, wait-list walk, and packet and memory reads preserve the project's r3 research
+    behavior. The standalone golden and ported-scenario tests hold the current implementation to that behavior.
 """
 import bisect
 import struct
@@ -562,9 +559,9 @@ def collect(source, taken="not_known"):
             table_not_read(pid, HANDLE_LIMIT_TEXT % HANDLE_SLOT_LIMIT)
             continue
 
-        # The source's second handle walk, if it has one, kept as a cross-check. Volatility's skips entries
-        # whose stored type byte is zero (about one live object in 256), which is why the reader does its
-        # own walk below.
+        # A source may expose a historical second handle walk as a cross-check. Such enumerations can skip
+        # entries whose stored type byte is zero (about one live object in 256), which is why the reader does
+        # its own direct walk below. The shipped standalone source returns None here.
         theirs, entries = {}, {}
         try:
             walk = process.second_handle_walk(type_map, cookie)
