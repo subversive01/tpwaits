@@ -31,3 +31,7 @@ Review the terminal report first. The structured results are in `results/tpwaits
 - A signal gives the investigator a reason to look at a finding first.
 
 The [user guide](USING.md) covers symbol setup, result statuses, baselines, and optional AI-assisted review. Run `python3 -m tpwaits --help` for the command list.
+
+## License
+
+The original tpwaits source code is licensed under the [Apache License, Version 2.0](LICENSE). The optional Volatility integration uses a separately installed copy of Volatility 3, which has its [own license](https://volatilityfoundation.org/license/).
